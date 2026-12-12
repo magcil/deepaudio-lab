@@ -20,19 +20,23 @@ def get_presigned_url(bucket: str, key: str, expires_in: int = 3600) -> str:
     )
 
 
-def put_presigned_url(bucket: str, key: str, expires_in: int = 3600) -> str:
+def put_presigned_url(bucket: str, key: str, content_length: int, expires_in: int = 3600) -> str:
     """Generate a presigned URL for PUT access to an S3 object.
+
+    The Content-Length is part of the signature, so the URL only accepts a body
+    of exactly ``content_length`` bytes.
 
     Args:
         bucket: Name of the S3 bucket.
         key: Object key within the bucket.
+        content_length: Exact size in bytes the uploaded body must have.
         expires_in: URL expiry time in seconds (default 3600).
     Returns:
         Presigned URL string.
     """
     return s3_presign.generate_presigned_url(
         ClientMethod="put_object",
-        Params={"Bucket": bucket, "Key": key, "ContentType": "audio/wav"},
+        Params={"Bucket": bucket, "Key": key, "ContentType": "audio/wav", "ContentLength": content_length},
         ExpiresIn=expires_in,
     )
 

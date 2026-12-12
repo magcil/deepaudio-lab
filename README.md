@@ -176,6 +176,7 @@ Concurrency caps reject new jobs (HTTP 429/503) when a user or the system is at 
 | Variable | Purpose | Default |
 |---|---|---|
 | `MAX_USER_TRAININGS` / `MAX_SYSTEM_TRAININGS` | training caps (user / system) | 1 / 4 |
+| `MAX_DATASET_FILES` | max files in one dataset upload | 100000 |
 | `MAX_USER_EVALUATIONS` / `MAX_SYSTEM_EVALUATIONS` | evaluation caps | 2 / 4 |
 | `MAX_USER_JOBS` / `MAX_SYSTEM_JOBS` | overall in-flight caps | 2 / 4 |
 | `HEARTBEAT_INTERVAL_SECONDS` / `JOB_HEARTBEAT_TTL_SECONDS` | job liveness heartbeat | 30 / 180 |
@@ -519,8 +520,8 @@ All routes except the health check require a Bearer JWT issued by Keycloak, vali
 | Domain | Method | Path | Auth | Description |
 |---|---|---|---|---|
 | root | GET | `/` | None | Health check |
-| dataset | POST | `/datasets/presigned` | Regular | Enforce quota, register dataset, return per-file presigned upload URLs |
-| dataset | POST | `/datasets/{id}/confirm` | Regular | Mark dataset ready; record size and file count |
+| dataset | POST | `/datasets/presigned` | Regular | Validate the files (`.wav`, sizes), enforce and reserve quota, register dataset, return per-file presigned upload URLs bound to each file's size |
+| dataset | POST | `/datasets/{id}/confirm` | Regular | Mark dataset ready; size and file count are measured from storage |
 | dataset | PATCH | `/datasets/{id}/error` | Regular | Mark dataset as errored after a failed upload |
 | dataset | GET | `/datasets/` | Regular | List the authenticated user's datasets |
 | dataset | GET | `/datasets/{id}/splits` | Regular | List split sub-directories for a dataset |
@@ -556,7 +557,11 @@ Object storage (SeaweedFS, S3-compatible) is organized into three buckets:
 | `checkpoints` | Best model weights (`.pt`) from training | Celery Worker |
 | `artifacts` | Deployment bundle ZIPs | Celery Worker |
 
-Client-side uploads go straight from the browser to storage via presigned URLs, keeping large binary payloads off the API tier. The expected `{split}/{class}/{file}.wav` structure is validated at training time. If it doesn't conform, the training task fails with a clear error.
+Client-side uploads go straight from the browser to storage via presigned URLs, keeping large binary payloads off the API tier.
+
+**Storage quotas never trust the browser.** The upload request declares every file with its size; the total is checked against the per-user and platform limits and *reserved* (counted while the upload is in progress, so parallel uploads can't each pass the check). Each presigned URL is SigV4-signed with that file's `Content-Length`, so storage rejects a body of any other size. On confirm, the API measures what actually landed in storage and records that; anything larger than the reservation is deleted. Behind a proxy, the S3 host must forward the `Host` header unchanged (already configured in `deploy/nginx/default.conf.template`).
+
+The expected `{split}/{class}/{file}.wav` structure is validated at training time. If it doesn't conform, the training task fails with a clear error.
 
 **Asynchronous task state** is tracked in two tiers: coarse status (`pending`/`in_progress`/`failed`/`successful`) is persisted in PostgreSQL as the authoritative record; fine-grained progress (epoch, per-epoch loss, ETA) is written ephemerally to Redis during execution and polled on demand via `GET /train/progress/{task_id}`.
 

@@ -3,6 +3,7 @@ import time
 from pathlib import Path
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError, EndpointConnectionError
 from dotenv import load_dotenv
 
@@ -34,8 +35,18 @@ s3_client = boto3.client(
 
 # Separate client whose endpoint is the browser-reachable URL, used only for
 # generating presigned URLs. Bucket operations always use s3_client.
+#
+# SigV4 is required (botocore's default for custom endpoints is the legacy
+# SigV2 query auth): only SigV4 can sign request headers, which is how each
+# upload URL is bound to its declared Content-Length — SeaweedFS rejects a body
+# of any other size, so the storage quota can't be bypassed with a larger file.
 s3_presign_client = boto3.client(
-    "s3", endpoint_url=S3_PUBLIC_URL, aws_access_key_id=AWS_ACCESS_KEY_ID, aws_secret_access_key=AWS_SECRET_ACCESS_KEY
+    "s3",
+    endpoint_url=S3_PUBLIC_URL,
+    aws_access_key_id=AWS_ACCESS_KEY_ID,
+    aws_secret_access_key=AWS_SECRET_ACCESS_KEY,
+    region_name=os.getenv("S3_REGION", "us-east-1"),
+    config=Config(signature_version="s3v4"),
 )
 
 ALL_BUCKETS = (DATA_BUCKET, CHECKPOINTS_BUCKET, ARTIFACTS_BUCKET)

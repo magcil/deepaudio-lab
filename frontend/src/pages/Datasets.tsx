@@ -16,6 +16,17 @@ const STATUS_BADGE: Record<string, { tone: 'ok' | 'info' | 'err'; label: string;
   error: { tone: 'err', label: 'Upload failed' },
 }
 
+/** First message from a FastAPI 422 body (`detail: [{ msg }]`), without pydantic's "Value error, " prefix. */
+function validationMessage(err: ApiError): string | null {
+  try {
+    const detail = JSON.parse(err.message)?.detail
+    const msg = Array.isArray(detail) ? detail[0]?.msg : null
+    return typeof msg === 'string' ? msg.replace(/^Value error, /, '') : null
+  } catch {
+    return null
+  }
+}
+
 export default function Datasets({ onNavigate }: { onNavigate: Navigate }) {
   const [progress, setProgress] = useState<{ name: string; uploaded: number; total: number } | null>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
@@ -56,11 +67,11 @@ export default function Datasets({ onNavigate }: { onNavigate: Navigate }) {
       setUploadError('The selected folder contains no .wav files.')
       return
     }
-    const paths = entries.map(e => e.path)
-    const totalBytes = entries.reduce((sum, e) => sum + e.file.size, 0)
+    // Each file's exact size is signed into its upload URL and checked against the quota.
+    const files = entries.map(e => ({ path: e.path, size: e.file.size }))
     let data
     try {
-      data = await getPresignedUrls(paths, totalBytes, meta.name, meta.description)
+      data = await getPresignedUrls(files, meta.name, meta.description)
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 409) setUploadError('A dataset with that name already exists.')
@@ -70,6 +81,7 @@ export default function Datasets({ onNavigate }: { onNavigate: Navigate }) {
             : 'No more space for dataset uploading.'
         )
         else if (err.status === 507) setUploadError('The platform is currently at storage capacity. Please try again later or contact an administrator.')
+        else if (err.status === 422) setUploadError(validationMessage(err) ?? 'Some files in this folder cannot be uploaded.')
         else setUploadError(errorDetail(err, 'Could not start the upload.'))
       } else {
         setUploadError('An unexpected error occurred.')
@@ -112,13 +124,22 @@ export default function Datasets({ onNavigate }: { onNavigate: Navigate }) {
         }
       }
       await Promise.all(Array.from({ length: CONCURRENCY }, worker))
-      await confirmDataset(data.dataset_id, totalBytes, entries.length)
-      fetchDatasets()
     } catch {
       aborted = true
       await markDatasetError(data.dataset_id).catch(() => {})
       setProgress(null)
       setUploadError('Upload failed. Please try again.')
+      fetchDatasets()
+      return
+    }
+
+    try {
+      // The server measures what actually arrived in storage.
+      await confirmDataset(data.dataset_id)
+      fetchDatasets()
+    } catch (err) {
+      setProgress(null)
+      setUploadError(errorDetail(err, 'Could not finish the upload. Please try again.'))
       fetchDatasets()
       return
     }

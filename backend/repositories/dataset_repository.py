@@ -129,6 +129,27 @@ def get_created_before(db: Session, cutoff) -> list[Dataset]:
         raise RepositoryError("Failed to fetch datasets by age") from e
 
 
+def get_total_size(db: Session) -> int:
+    """Return the total bytes consumed by all datasets on the platform.
+
+    Includes in-progress uploads (their reserved size), so the platform-wide
+    cap holds even while several uploads run at once.
+
+    Args:
+        db (Session): Active SQLAlchemy session.
+
+    Raises:
+        RepositoryError: If a database query error occurs.
+
+    Returns:
+        int: Sum of size_bytes across all datasets. Returns 0 if none exist.
+    """
+    try:
+        return int(db.query(func.coalesce(func.sum(Dataset.size_bytes), 0)).scalar())
+    except SQLAlchemyError as e:
+        raise RepositoryError("Failed to compute total storage usage") from e
+
+
 def get_total_size_by_user(db: Session, user_id: str) -> int:
     """Return the total bytes consumed by all datasets owned by a user.
 
@@ -213,14 +234,23 @@ def delete(db: Session, dataset_id: int, owner_id: str | None = None) -> bool:
         raise RepositoryError(f"Failed to delete dataset '{dataset_id}'") from e
 
 
-def update_status(db: Session, dataset_id: int, status: DatasetStatus, owner_id: str | None = None) -> Dataset:
-    """Update the status of a Dataset record.
+def update_status(
+    db: Session,
+    dataset_id: int,
+    status: DatasetStatus,
+    owner_id: str | None = None,
+    size_bytes: int | None = None,
+    num_files: int | None = None,
+) -> Dataset:
+    """Update the status of a Dataset record, optionally with its measured size.
 
     Args:
         db (Session): Active SQLAlchemy session.
         dataset_id (int): Primary key of the Dataset to update.
         status (DatasetStatus): New status value to apply.
         owner_id (str | None): If provided, only match a dataset owned by this user.
+        size_bytes (int | None): If provided, replace the stored size.
+        num_files (int | None): If provided, replace the stored file count.
 
     Raises:
         EntityNotFoundError: If no Dataset with the given ID exists (or it
@@ -235,6 +265,10 @@ def update_status(db: Session, dataset_id: int, status: DatasetStatus, owner_id:
         if dataset is None:
             raise EntityNotFoundError("Dataset", dataset_id)
         dataset.status = status
+        if size_bytes is not None:
+            dataset.size_bytes = size_bytes
+        if num_files is not None:
+            dataset.num_files = num_files
         db.commit()
         db.refresh(dataset)
         return dataset

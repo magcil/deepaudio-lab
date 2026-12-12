@@ -34,12 +34,20 @@ export function getStorageLimits(): Promise<StorageLimits> {
   return client.get<StorageLimits>('/datasets/limits')
 }
 
-export function getPresignedUrls(paths: string[], totalBytes: number, datasetName: string, description: string): Promise<PresignResponse> {
-  return client.post<PresignResponse>('/datasets/presigned', { dataset_name: datasetName, description, paths, total_bytes: totalBytes })
+export interface UploadFileSpec {
+  /** Relative path including the top-level folder, e.g. "gtzan/train/dog/a.wav". */
+  path: string
+  /** Exact size in bytes; the presigned URL only accepts a body of this size. */
+  size: number
 }
 
-export function confirmDataset(datasetId: string, sizeBytes: number, numFiles: number): Promise<void> {
-  return client.post<void>(`/datasets/${datasetId}/confirm`, { size_bytes: sizeBytes, num_files: numFiles })
+export function getPresignedUrls(files: UploadFileSpec[], datasetName: string, description: string): Promise<PresignResponse> {
+  return client.post<PresignResponse>('/datasets/presigned', { dataset_name: datasetName, description, files })
+}
+
+/** Finish an upload. The server measures the stored size and file count itself. */
+export function confirmDataset(datasetId: string): Promise<Dataset> {
+  return client.post<Dataset>(`/datasets/${datasetId}/confirm`, {})
 }
 
 export function markDatasetError(datasetId: string): Promise<void> {

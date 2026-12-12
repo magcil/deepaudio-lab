@@ -4,7 +4,6 @@ from sqlalchemy.orm import Session
 from auth.service import get_current_user
 from db.session import get_db
 from schemas.dataset_params import (
-    ConfirmUploadRequest,
     DatasetResponse,
     DatasetUploadRequest,
     DatasetUploadResponse,
@@ -31,14 +30,17 @@ def request_upload(
 ):
     """Check quota, register a new dataset, and return presigned upload URLs.
 
+    Each URL only accepts a body of the declared size for that file.
+
     Args:
-        request (DatasetUploadRequest): Upload request containing the dataset name,
-            optional description, file paths, and total byte count.
+        request (DatasetUploadRequest): Dataset name, optional description, and
+            the files to upload with their exact sizes.
         db (Session): SQLAlchemy session injected by FastAPI.
         user (UserInfo): The authenticated user resolved by `get_current_user`.
 
     Raises:
         QuotaExceededError: If the upload would exceed the user's storage limit (→ 413).
+        InsufficientStorageError: If the platform is at capacity (→ 507).
         DuplicateEntityError: If the user already has a dataset with the same name (→ 409).
 
     Returns:
@@ -49,8 +51,7 @@ def request_upload(
         user_id=user.sub,
         dataset_name=request.dataset_name,
         description=request.description,
-        paths=request.paths,
-        total_bytes=request.total_bytes,
+        files=request.files,
     )
 
 
@@ -61,33 +62,29 @@ def request_upload(
 )
 def confirm_upload(
     dataset_id: int,
-    request: ConfirmUploadRequest,
     db: Session = Depends(get_db),
     user: UserInfo = Depends(get_current_user),
 ):
-    """Mark a dataset upload as complete and record the final size and file count.
+    """Mark a dataset upload as complete, recording the size actually stored.
 
-    Only the uploader can confirm their own dataset (admins included).
+    Only the uploader can confirm their own dataset (admins included). The size
+    and file count are measured from storage; any request body is ignored.
 
     Args:
         dataset_id (int): ID of the dataset to confirm.
-        request (ConfirmUploadRequest): Actual size in bytes and number of files uploaded.
         db (Session): SQLAlchemy session injected by FastAPI.
         user (UserInfo): The authenticated user resolved by `get_current_user`.
 
     Raises:
         EntityNotFoundError: If the user has no dataset with the given ID (→ 404).
+        InvalidStateError: If the upload already finished (→ 409).
+        UnprocessableEntityError: If no files were uploaded (→ 422).
+        QuotaExceededError: If more data was stored than reserved (→ 413).
 
     Returns:
         DatasetResponse: Updated dataset record with status set to ``ready``.
     """
-    return dataset_service.confirm_upload(
-        db=db,
-        dataset_id=dataset_id,
-        size_bytes=request.size_bytes,
-        num_files=request.num_files,
-        owner_id=user.sub,
-    )
+    return dataset_service.confirm_upload(db=db, dataset_id=dataset_id, owner_id=user.sub)
 
 
 @router.patch(

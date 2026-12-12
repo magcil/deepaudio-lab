@@ -37,6 +37,7 @@ TEST_ENV = {
     # Limits pinned so tests don't depend on defaults or local overrides.
     "USER_SPACE_LIMIT": "10000",
     "TOTAL_STORAGE_LIMIT": "100000",
+    "MAX_DATASET_FILES": "1000",
     "MAX_SEGMENT_DURATION": "5.0",
     "MAX_EPOCHS": "80",
     "MAX_BATCH_SIZE": "128",
