@@ -222,7 +222,7 @@ export default function ExperimentDetail({ id, tasks, onBack, onNavigate }: Prop
           ) : (
             <EmptyState
               icon="evaluation"
-              title={liveTask?.task_type === 'train_evaluation' ? 'Evaluation in progress' : 'Not evaluated yet'}
+              title={liveTask?.task_type === 'evaluation' ? 'Evaluation in progress' : 'Not evaluated yet'}
               text={
                 canEvaluate
                   ? 'Run an evaluation on a held-out split to get per-class precision, recall and F1.'

@@ -37,11 +37,11 @@ async def inference(
     try:
         try:
             audio_waveform, sr = sf.read(path.file, dtype="float32")
-        except Exception:
+        except Exception as err:
             raise HTTPException(
                 status_code=400,
                 detail="Could not read audio file. File may be corrupted or unsupported.",
-            )
+            ) from err
 
         duration = len(audio_waveform) / sr
 

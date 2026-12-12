@@ -1,5 +1,7 @@
 # services/run_service.py
 
+from contextlib import suppress
+
 from sqlalchemy.orm import Session
 
 from adapters.utils import get_class_mapping_from_s3_dataset
@@ -89,16 +91,12 @@ def delete(db: Session, run_id: int, owner_id: str | None = None) -> bool:
         return False
 
     if run.experiment_params and run.experiment_params.path_to_checkpoint:
-        try:
+        with suppress(Exception):
             delete_prefix(bucket=CHECKPOINTS_BUCKET, prefix=f"run_{run_id}/")
-        except Exception:
-            pass
 
     if run.deploy_artifact_key:
-        try:
+        with suppress(Exception):
             delete_prefix(bucket=ARTIFACTS_BUCKET, prefix=f"run_{run_id}/")
-        except Exception:
-            pass
 
     return run_repository.delete(db, run_id)
 
@@ -112,7 +110,8 @@ def validate_run_params(params: TrainParams):
     if params.epochs > MAX_EPOCHS:
         errors.append(f"epochs must be <= {MAX_EPOCHS}")
 
-    if params.segment_duration > MAX_SEGMENT_DURATION:
+    # Optional: None means full-length clips, which the limit doesn't apply to.
+    if params.segment_duration is not None and params.segment_duration > MAX_SEGMENT_DURATION:
         errors.append(f"segment_duration must be <= {MAX_SEGMENT_DURATION}")
 
     if params.workers > MAX_NUM_WORKERS:
@@ -149,7 +148,8 @@ def register_train(db: Session, params: TrainParams, owner_id: str) -> dict:
     """
     validate_run_params(params=params)
 
-    dataset = dataset_repository.get_by_id(db, params.dataset_id)
+    # Owner-only for everyone: users (admins included) train on their own data.
+    dataset = dataset_repository.get_by_id(db, params.dataset_id, owner_id=owner_id)
     if dataset is None:
         raise EntityNotFoundError("Dataset", params.dataset_id)
 

@@ -1,7 +1,8 @@
 # DeepAudioLab
 
 [![License](https://img.shields.io/github/license/magcil/deepaudio-x.svg)](https://github.com/magcil/deepaudio-lab/blob/main/LICENSE)
-[![Run Tests](https://github.com/magcil/deepaudio-x/actions/workflows/tests.yml/badge.svg)](https://github.com/magcil/deepaudio-lab/actions/workflows/tests.yml)
+[![Backend](https://github.com/magcil/deepaudio-lab/actions/workflows/backend.yml/badge.svg)](https://github.com/magcil/deepaudio-lab/actions/workflows/backend.yml)
+[![Frontend](https://github.com/magcil/deepaudio-lab/actions/workflows/frontend.yml/badge.svg)](https://github.com/magcil/deepaudio-lab/actions/workflows/frontend.yml)
 
 <p align="left">
   <img src="DeepAudioLab-logo.png" style="width: 60%" alt="DeepAudioLab logo">
@@ -302,7 +303,35 @@ Lint:
 
 ```bash
 uv run ruff check .
+uv run ruff format --check .
 ```
+
+**Backend tests** (`backend/tests/`, pytest) run against real PostgreSQL and Redis; storage, Celery dispatch and Keycloak are replaced at their boundaries, and tokens are real signed JWTs from a throwaway key. They don't need the ML extras. With the local infra running (`make infra`):
+
+```bash
+cd backend
+uv sync --group dev
+uv run pytest
+```
+
+By default they use the database `deepaudio_test` (created automatically on the local Postgres) and Redis DB 15, and refuse to run against a database whose name doesn't end in `_test` or against Redis DB 0, so they never touch your dev data. Override with `TEST_DATABASE_URL` / `TEST_REDIS_URL`.
+
+Tests marked `xfail` document known bugs (for example, a training request without `segmentDuration` returning 500). They are strict: once the bug is fixed the test starts passing, which fails the run as a reminder to remove the marker.
+
+**Frontend tests** (Vitest + React Testing Library, files named `*.test.ts(x)` next to the code):
+
+```bash
+cd frontend
+npm test            # single run
+npm run test:watch  # watch mode
+```
+
+**CI** (`.github/workflows/`) runs on every push and pull request to `main` and `aiodp`:
+
+| Workflow | Jobs |
+|---|---|
+| `backend.yml` | Ruff lint + format check; pytest with Postgres 16 and Redis 7 service containers; `docker compose config` validation of the local and production stacks |
+| `frontend.yml` | ESLint; Vitest; type-check + production build |
 
 ---
 

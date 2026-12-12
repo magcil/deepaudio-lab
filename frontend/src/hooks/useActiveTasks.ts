@@ -144,19 +144,22 @@ export function useActiveTasks({
         }
 
         setConnection('connecting')
-        connectionAbort = new AbortController()
+        const abort = new AbortController()
+        connectionAbort = abort
         try {
           const end = await streamActiveTasks(next => {
             failures = 0
             setConnection('stream')
             apply(next)
-          }, connectionAbort.signal)
+          }, abort.signal)
           // 'reauth': reconnect right away with a refreshed token.
           // 'closed': server or proxy ended the stream; brief pause, then reconnect.
           if (end === 'closed') await sleep(1000)
         } catch (err) {
           if (cancelled) return
-          if (!isVisible()) continue // aborted because the tab was hidden
+          // We closed it ourselves (tab hidden): not a failure. The loop waits while
+          // hidden, or reconnects at once if the tab is already visible again.
+          if (abort.signal.aborted) continue
           if (err instanceof ApiError && err.status === 404) {
             streamSupported.current = false // older backend: poll instead
             continue

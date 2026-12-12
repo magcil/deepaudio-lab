@@ -60,12 +60,26 @@ def set_s3_prefix(db: Session, dataset: Dataset, s3_prefix: str) -> Dataset:
         raise RepositoryError(f"Failed to set s3_prefix for dataset '{dataset.id}'") from e
 
 
-def get_by_id(db: Session, dataset_id: int) -> Dataset | None:
+def _by_id(db: Session, dataset_id: int, owner_id: str | None) -> Dataset | None:
+    """Fetch a dataset by id, restricted to `owner_id` when given.
+
+    A dataset owned by someone else is indistinguishable from a missing one, so
+    callers report 404 and never reveal that the id exists.
+    """
+    query = db.query(Dataset).filter(Dataset.id == dataset_id)
+    if owner_id is not None:
+        query = query.filter(Dataset.user_id == owner_id)
+    return query.first()
+
+
+def get_by_id(db: Session, dataset_id: int, owner_id: str | None = None) -> Dataset | None:
     """Retrieve a Dataset by its primary key.
 
     Args:
         db (Session): Active SQLAlchemy session.
         dataset_id (int): Primary key of the Dataset.
+        owner_id (str | None): If provided, only match a dataset owned by this
+            user. None searches across all users (admins, system jobs).
 
     Raises:
         RepositoryError: If a database query error occurs.
@@ -74,7 +88,7 @@ def get_by_id(db: Session, dataset_id: int) -> Dataset | None:
         Dataset | None: Matching Dataset instance or None if not found.
     """
     try:
-        return db.query(Dataset).filter(Dataset.id == dataset_id).first()
+        return _by_id(db, dataset_id, owner_id)
     except SQLAlchemyError as e:
         raise RepositoryError(f"Failed to fetch dataset by ID '{dataset_id}'") from e
 
@@ -138,7 +152,7 @@ def get_total_size_by_user(db: Session, user_id: str) -> int:
         raise RepositoryError(f"Failed to compute storage usage for user '{user_id}'") from e
 
 
-def confirm(db: Session, dataset_id: int, size_bytes: int, num_files: int) -> Dataset:
+def confirm(db: Session, dataset_id: int, size_bytes: int, num_files: int, owner_id: str | None = None) -> Dataset:
     """Mark a dataset upload as complete and record its final size and file count.
 
     Args:
@@ -146,16 +160,18 @@ def confirm(db: Session, dataset_id: int, size_bytes: int, num_files: int) -> Da
         dataset_id (int): Primary key of the Dataset to confirm.
         size_bytes (int): Total bytes uploaded, as reported by the frontend.
         num_files (int): Total number of files uploaded.
+        owner_id (str | None): If provided, only match a dataset owned by this user.
 
     Raises:
-        EntityNotFoundError: If no Dataset with the given ID exists.
+        EntityNotFoundError: If no Dataset with the given ID exists (or it
+            belongs to another user).
         RepositoryError: If a database error occurs during the update.
 
     Returns:
         Dataset: The updated and refreshed Dataset instance.
     """
     try:
-        dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
+        dataset = _by_id(db, dataset_id, owner_id)
         if dataset is None:
             raise EntityNotFoundError("Dataset", dataset_id)
         dataset.size_bytes = size_bytes
@@ -171,12 +187,13 @@ def confirm(db: Session, dataset_id: int, size_bytes: int, num_files: int) -> Da
         raise RepositoryError(f"Failed to confirm dataset '{dataset_id}'") from e
 
 
-def delete(db: Session, dataset_id: int) -> bool:
+def delete(db: Session, dataset_id: int, owner_id: str | None = None) -> bool:
     """Delete a Dataset record by its primary key.
 
     Args:
         db (Session): Active SQLAlchemy session.
         dataset_id (int): Primary key of the Dataset to delete.
+        owner_id (str | None): If provided, only match a dataset owned by this user.
 
     Raises:
         RepositoryError: If a database error occurs during deletion.
@@ -185,7 +202,7 @@ def delete(db: Session, dataset_id: int) -> bool:
         bool: ``True`` if a row was deleted, ``False`` if no dataset matched.
     """
     try:
-        dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
+        dataset = _by_id(db, dataset_id, owner_id)
         if dataset is None:
             return False
         db.delete(dataset)
@@ -196,23 +213,25 @@ def delete(db: Session, dataset_id: int) -> bool:
         raise RepositoryError(f"Failed to delete dataset '{dataset_id}'") from e
 
 
-def update_status(db: Session, dataset_id: int, status: DatasetStatus) -> Dataset:
+def update_status(db: Session, dataset_id: int, status: DatasetStatus, owner_id: str | None = None) -> Dataset:
     """Update the status of a Dataset record.
 
     Args:
         db (Session): Active SQLAlchemy session.
         dataset_id (int): Primary key of the Dataset to update.
         status (DatasetStatus): New status value to apply.
+        owner_id (str | None): If provided, only match a dataset owned by this user.
 
     Raises:
-        EntityNotFoundError: If no Dataset with the given ID exists.
+        EntityNotFoundError: If no Dataset with the given ID exists (or it
+            belongs to another user).
         RepositoryError: If a database error occurs during the update.
 
     Returns:
         Dataset: The updated and refreshed Dataset instance.
     """
     try:
-        dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
+        dataset = _by_id(db, dataset_id, owner_id)
         if dataset is None:
             raise EntityNotFoundError("Dataset", dataset_id)
         dataset.status = status

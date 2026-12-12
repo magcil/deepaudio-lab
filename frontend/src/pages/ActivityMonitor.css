@@ -46,7 +46,7 @@
 }
 
 .job-kind--train { background: var(--info-soft); color: var(--info); }
-.job-kind--train_evaluation { background: var(--violet-soft); color: var(--violet); }
+.job-kind--evaluation { background: var(--violet-soft); color: var(--violet); }
 .job-kind--deployment { background: var(--accent-soft); color: var(--accent-strong); }
 
 .job-card__title {

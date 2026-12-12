@@ -87,7 +87,7 @@ def request_upload(
     return {"dataset_id": created.id, "urls": urls}
 
 
-def confirm_upload(db: Session, dataset_id: int, size_bytes: int, num_files: int) -> dict:
+def confirm_upload(db: Session, dataset_id: int, size_bytes: int, num_files: int, owner_id: str) -> dict:
     """Mark a dataset upload as complete and record its final size and file count.
 
     Called by the frontend after all presigned uploads have succeeded.
@@ -97,18 +97,19 @@ def confirm_upload(db: Session, dataset_id: int, size_bytes: int, num_files: int
         dataset_id (int): ID of the dataset to confirm.
         size_bytes (int): Actual total bytes uploaded.
         num_files (int): Actual number of files uploaded.
+        owner_id (str): The uploading user; only their own dataset can be confirmed.
 
     Raises:
-        EntityNotFoundError: If no dataset with the given ID exists.
+        EntityNotFoundError: If no dataset with the given ID exists for this user.
 
     Returns:
         dict: Serialized Dataset with status set to ``ready``.
     """
-    dataset = dataset_repository.confirm(db, dataset_id, size_bytes, num_files)
+    dataset = dataset_repository.confirm(db, dataset_id, size_bytes, num_files, owner_id=owner_id)
     return _serialize(dataset)
 
 
-def report_error(db: Session, dataset_id: int) -> dict:
+def report_error(db: Session, dataset_id: int, owner_id: str) -> dict:
     """Mark a dataset upload as failed.
 
     Called by the frontend when one or more presigned uploads fail and
@@ -117,18 +118,19 @@ def report_error(db: Session, dataset_id: int) -> dict:
     Args:
         db (Session): Active SQLAlchemy session.
         dataset_id (int): ID of the dataset to mark as failed.
+        owner_id (str): The uploading user; only their own dataset can be updated.
 
     Raises:
-        EntityNotFoundError: If no dataset with the given ID exists.
+        EntityNotFoundError: If no dataset with the given ID exists for this user.
 
     Returns:
         dict: Serialized Dataset with status set to ``error``.
     """
-    dataset = dataset_repository.update_status(db, dataset_id, DatasetStatus.error)
+    dataset = dataset_repository.update_status(db, dataset_id, DatasetStatus.error, owner_id=owner_id)
     return _serialize(dataset)
 
 
-def delete(db: Session, dataset_id: int) -> None:
+def delete(db: Session, dataset_id: int, owner_id: str | None = None) -> None:
     """Delete a dataset and all its files from storage.
 
     Storage is cleared before the DB row is removed so that a storage
@@ -137,18 +139,20 @@ def delete(db: Session, dataset_id: int) -> None:
     Args:
         db (Session): Active SQLAlchemy session.
         dataset_id (int): Primary key of the Dataset to delete.
+        owner_id (str | None): Restrict to datasets owned by this user. None
+            (admins, and the reaper's retention sweep) can delete any dataset.
 
     Raises:
-        EntityNotFoundError: If no dataset with the given ID exists.
+        EntityNotFoundError: If no matching dataset exists.
     """
-    dataset = dataset_repository.get_by_id(db, dataset_id)
+    dataset = dataset_repository.get_by_id(db, dataset_id, owner_id=owner_id)
     if dataset is None:
         raise EntityNotFoundError("Dataset", dataset_id)
     storage_service.delete_dataset_files(str(dataset.s3_prefix))
     dataset_repository.delete(db, dataset_id)
 
 
-def get_splits(db: Session, dataset_id: int) -> list[str]:
+def get_splits(db: Session, dataset_id: int, owner_id: str | None = None) -> list[str]:
     """List the top-level split directories stored under a dataset's S3 prefix.
 
     Uses the S3 delimiter API to discover virtual subdirectories without
@@ -157,14 +161,16 @@ def get_splits(db: Session, dataset_id: int) -> list[str]:
     Args:
         db (Session): Active SQLAlchemy session.
         dataset_id (int): Primary key of the Dataset to inspect.
+        owner_id (str | None): Restrict to datasets owned by this user. None
+            (admins) can inspect any dataset.
 
     Raises:
-        EntityNotFoundError: If no dataset with the given ID exists.
+        EntityNotFoundError: If no matching dataset exists.
 
     Returns:
         list[str]: Sorted list of split names found directly under the prefix.
     """
-    dataset = dataset_repository.get_by_id(db, dataset_id)
+    dataset = dataset_repository.get_by_id(db, dataset_id, owner_id=owner_id)
     if dataset is None:
         raise EntityNotFoundError("Dataset", dataset_id)
 

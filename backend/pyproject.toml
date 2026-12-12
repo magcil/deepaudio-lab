@@ -59,6 +59,7 @@ conflicts = [
 [dependency-groups]
 dev = [
     "celery-types>=0.26.0",
+    "httpx>=0.28.1",
     "pytest>=8.4.2",
     "ruff>=0.15.7",
 ]
@@ -88,6 +89,14 @@ explicit = true
 name = "pytorch-cu126"
 url = "https://download.pytorch.org/whl/cu126"
 explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+# A test marked xfail that starts passing fails the run, so known-bug tests
+# get un-marked as soon as the bug is fixed.
+xfail_strict = true
 
 [tool.ruff]
 line-length = 120

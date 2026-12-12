@@ -11,7 +11,7 @@ export type TaskKind = ActiveTask['task_type']
 
 export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   train: 'Training',
-  train_evaluation: 'Evaluation',
+  evaluation: 'Evaluation',
   deployment: 'Packaging',
 }
 
@@ -46,7 +46,7 @@ export function taskStepLabel(task: ActiveTask): string {
   if (task.task_type === 'deployment') return i.step ?? 'Starting'
   if (task.task_type === 'train' && i.epoch !== undefined && i.totalEpochs !== undefined)
     return `Epoch ${i.epoch} / ${i.totalEpochs}`
-  if (task.task_type === 'train_evaluation' && i.batch !== undefined && i.totalBatches !== undefined)
+  if (task.task_type === 'evaluation' && i.batch !== undefined && i.totalBatches !== undefined)
     return `Batch ${i.batch} / ${i.totalBatches}`
   return 'Starting'
 }

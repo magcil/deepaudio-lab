@@ -129,7 +129,8 @@ class TrainingService:
                 validation_file_to_class_mapping = create_file_to_class_mapping_from_s3(
                     s3_prefix=s3_prefix, split=params.validation_set, bucket="raw-audios"
                 )
-                # TODO: CHECK if no validationSet is given then the random_split_audio_dataset works as expected with no conflicts for the S3AudioClassificationDataset
+                # TODO: CHECK if no validationSet is given then the random_split_audio_dataset works
+                # as expected with no conflicts for the S3AudioClassificationDataset
                 validation_dataset = S3AudioClassificationDataset(
                     file_to_class_mapping=validation_file_to_class_mapping,
                     sample_rate=params.sampling_rate,

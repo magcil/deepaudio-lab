@@ -14,7 +14,7 @@ import TaskProgress from '../components/TaskProgress'
 
 const KIND_ICON: Record<TaskKind, IconName> = {
   train: 'training',
-  train_evaluation: 'evaluation',
+  evaluation: 'evaluation',
   deployment: 'package',
 }
 
@@ -250,7 +250,7 @@ function JobCard({ task, onOpen }: { task: ActiveTask; onOpen: (runId: number) =
         </dl>
       )}
 
-      {!failed && task.task_type === 'train_evaluation' && task.state !== 'PENDING' && (
+      {!failed && task.task_type === 'evaluation' && task.state !== 'PENDING' && (
         <dl className="metric-grid">
           <Metric label="Batches" value={info.batch !== undefined && info.totalBatches !== undefined ? `${info.batch} / ${info.totalBatches}` : '—'} />
           <Metric label="Elapsed" value={info.elapsed !== undefined ? formatDuration(info.elapsed) : '—'} />

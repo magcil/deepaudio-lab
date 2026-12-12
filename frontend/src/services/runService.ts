@@ -13,7 +13,7 @@ export interface Run {
   name: string;
   description: string | null;
   /** Whether this run was a training or evaluation job. */
-  task_type: 'train' | 'train_evaluation';
+  task_type: 'train' | 'evaluation';
   created_at: string;
   /** Whether evaluation has been executed for this run. */
   has_evaluation: boolean;

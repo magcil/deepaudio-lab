@@ -9,7 +9,7 @@ the concurrency caps without anyone marking it failed. This is multi-worker safe
 """
 
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 from config.limits import HEARTBEAT_INTERVAL_SECONDS, JOB_HEARTBEAT_TTL_SECONDS
 from services.redis_client import redis_client as _redis
@@ -42,7 +42,7 @@ def alive_run_ids(run_ids: list[int]) -> set[int]:
     for rid in run_ids:
         pipe.exists(_key(rid))
     results = pipe.execute()
-    return {rid for rid, exists in zip(run_ids, results) if exists}
+    return {rid for rid, exists in zip(run_ids, results, strict=True) if exists}
 
 
 def count_alive(run_ids: list[int]) -> int:
@@ -66,10 +66,9 @@ def heartbeat(run_id: int):
 
     def _loop():
         while not stop.is_set():
-            try:
+            # A transient Redis hiccup shouldn't crash the job.
+            with suppress(Exception):
                 beat(run_id)
-            except Exception:
-                pass  # a transient Redis hiccup shouldn't crash the job
             stop.wait(HEARTBEAT_INTERVAL_SECONDS)
 
     beat(run_id)
@@ -80,7 +79,5 @@ def heartbeat(run_id: int):
     finally:
         stop.set()
         thread.join(timeout=5)
-        try:
+        with suppress(Exception):
             clear(run_id)
-        except Exception:
-            pass

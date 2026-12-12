@@ -63,17 +63,20 @@ def confirm_upload(
     dataset_id: int,
     request: ConfirmUploadRequest,
     db: Session = Depends(get_db),
-    _: UserInfo = Depends(get_current_user),
+    user: UserInfo = Depends(get_current_user),
 ):
     """Mark a dataset upload as complete and record the final size and file count.
+
+    Only the uploader can confirm their own dataset (admins included).
 
     Args:
         dataset_id (int): ID of the dataset to confirm.
         request (ConfirmUploadRequest): Actual size in bytes and number of files uploaded.
         db (Session): SQLAlchemy session injected by FastAPI.
+        user (UserInfo): The authenticated user resolved by `get_current_user`.
 
     Raises:
-        EntityNotFoundError: If no dataset with the given ID exists (→ 404).
+        EntityNotFoundError: If the user has no dataset with the given ID (→ 404).
 
     Returns:
         DatasetResponse: Updated dataset record with status set to ``ready``.
@@ -83,6 +86,7 @@ def confirm_upload(
         dataset_id=dataset_id,
         size_bytes=request.size_bytes,
         num_files=request.num_files,
+        owner_id=user.sub,
     )
 
 
@@ -91,20 +95,23 @@ def confirm_upload(
     status_code=status.HTTP_200_OK,
     response_model=DatasetResponse,
 )
-def report_error(dataset_id: int, db: Session = Depends(get_db), _: UserInfo = Depends(get_current_user)):
+def report_error(dataset_id: int, db: Session = Depends(get_db), user: UserInfo = Depends(get_current_user)):
     """Mark a dataset upload as failed.
+
+    Only the uploader can update their own dataset (admins included).
 
     Args:
         dataset_id (int): ID of the dataset to mark as failed.
         db (Session): SQLAlchemy session injected by FastAPI.
+        user (UserInfo): The authenticated user resolved by `get_current_user`.
 
     Raises:
-        EntityNotFoundError: If no dataset with the given ID exists (→ 404).
+        EntityNotFoundError: If the user has no dataset with the given ID (→ 404).
 
     Returns:
         DatasetResponse: Updated dataset record with status set to ``error``.
     """
-    return dataset_service.report_error(db=db, dataset_id=dataset_id)
+    return dataset_service.report_error(db=db, dataset_id=dataset_id, owner_id=user.sub)
 
 
 @router.get(
@@ -130,32 +137,40 @@ def get_datasets(db: Session = Depends(get_db), user: UserInfo = Depends(get_cur
     status_code=status.HTTP_200_OK,
     response_model=list[str],
 )
-def get_splits(dataset_id: int, db: Session = Depends(get_db), _: UserInfo = Depends(get_current_user)):
+def get_splits(dataset_id: int, db: Session = Depends(get_db), user: UserInfo = Depends(get_current_user)):
     """List available split directories stored under a dataset's S3 prefix.
+
+    Admins can inspect any dataset; regular users only their own.
 
     Args:
         dataset_id (int): ID of the dataset to inspect.
         db (Session): SQLAlchemy session injected by FastAPI.
+        user (UserInfo): The authenticated user resolved by `get_current_user`.
 
     Raises:
-        EntityNotFoundError: If no dataset with the given ID exists (→ 404).
+        EntityNotFoundError: If no visible dataset with the given ID exists (→ 404).
 
     Returns:
         list[str]: Split names found directly under the dataset prefix
             (e.g. ``["train", "val"]``).
     """
-    return dataset_service.get_splits(db=db, dataset_id=dataset_id)
+    owner_id = None if user.is_admin else user.sub
+    return dataset_service.get_splits(db=db, dataset_id=dataset_id, owner_id=owner_id)
 
 
 @router.delete("/{dataset_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_dataset(dataset_id: int, db: Session = Depends(get_db), user: UserInfo = Depends(get_current_user)):
     """Delete a dataset and all its files from storage.
 
+    Admins can delete any dataset; regular users only their own.
+
     Args:
         dataset_id (int): ID of the dataset to delete.
         db (Session): SQLAlchemy session injected by FastAPI.
+        user (UserInfo): The authenticated user resolved by `get_current_user`.
 
     Raises:
-        EntityNotFoundError: If no dataset with the given ID exists (→ 404).
+        EntityNotFoundError: If no visible dataset with the given ID exists (→ 404).
     """
-    dataset_service.delete(db=db, dataset_id=dataset_id)
+    owner_id = None if user.is_admin else user.sub
+    dataset_service.delete(db=db, dataset_id=dataset_id, owner_id=owner_id)
