@@ -131,7 +131,9 @@ cp deploy/env/prod.env.example deploy/env/prod.env   # then edit; never commit i
 | `make prod` / `make prod-gpu` | Production (standalone), optionally with GPU |
 | `make config-local` / `make config-prod` | Print the merged, resolved config (validation) |
 
-GPU targets require `nvidia-container-toolkit` on the host.
+GPU targets require `nvidia-container-toolkit` on the host and an NVIDIA driver >= 525.
+
+**Images:** `./backend` is built into two images. `deepaudio/backend-lean` (API, Beat, maintenance worker) has no PyTorch. `deepaudio/worker` (training worker) has the ML stack: CPU-only PyTorch by default, CUDA 12.6 PyTorch when the GPU overlay is used (it sets the `TORCH_VARIANT=cu126` build arg). Only the worker gets the GPU. The API has no PyTorch, so the GPUs, backbones and pooling methods shown in the UI are published by the worker to Redis; if no training worker is running, the training and evaluation forms say so.
 
 <details><summary>Equivalent raw <code>docker compose</code> commands</summary>
 
@@ -224,14 +226,14 @@ The backend only verifies JWTs against the realm's public JWKS, so it needs no K
 
 The training limits, concurrency caps, heartbeat, and reaper settings all have sensible defaults (see [Background Services & Limits](#background-services--limits)), so you only need to add them to `backend/.env` if you want to override them.
 
-**Backend dependencies:** the heavy ML stack (`deepaudio-x` → PyTorch/CUDA) is an optional `ml` extra, so the API and training worker need it installed explicitly:
+**Backend dependencies:** the heavy ML stack (`deepaudio-x` → PyTorch) is an optional `ml` extra, paired with exactly one PyTorch build extra: `cpu` (also used on Apple Silicon, where it supports MPS) or `cu126` (Linux with an NVIDIA GPU). Only the training worker needs it, but on your machine the API and worker share one environment:
 
 ```bash
 cd backend
-uv sync --extra ml
+uv sync --extra ml --extra cpu      # or: --extra ml --extra cu126 on a Linux GPU machine
 ```
 
-> Only running the maintenance worker/reaper? Plain `uv sync` (without `--extra ml`) is enough, it has no PyTorch dependency.
+> Only running the API or the maintenance worker/reaper? Plain `uv sync` (no extras) is enough; neither imports PyTorch. The API reads the available GPUs and models from the training worker through Redis, so start the worker too or the training/evaluation forms will report that no worker is online.
 
 **Frontend dependencies:**
 
@@ -289,11 +291,11 @@ See [Background Services & Limits](#background-services--limits) for the env var
 
 ### Development & Testing
 
-Install backend dev dependencies (includes `pytest`, `ruff`, and type stubs) alongside the ML extra:
+Install backend dev dependencies (includes `pytest`, `ruff`, and type stubs) alongside the ML extras:
 
 ```bash
 cd backend
-uv sync --extra ml --group dev
+uv sync --extra ml --extra cpu --group dev
 ```
 
 Lint:

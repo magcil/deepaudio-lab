@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 import models  # noqa: F401 — registers all SQLAlchemy models in this process
+import worker.capabilities  # noqa: F401 — publishes this worker's devices/models to Redis on startup
 from schemas.train_params import TrainParams
 from services.heartbeat import heartbeat
 from services.training_service import TrainingService

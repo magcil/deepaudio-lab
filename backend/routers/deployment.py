@@ -10,7 +10,7 @@ from repositories.run_repository import update_deploy_task_id
 from schemas.deploy_request import DeployRequest
 from schemas.user_info import UserInfo
 from services.deployment_service import generate_download_url
-from worker.deployment import run_deployment
+from worker.app import celery_app
 
 router = APIRouter(prefix="/runs", tags=["Deployment"])
 
@@ -51,7 +51,8 @@ def create_bundle(
     if run.deploy_task_id is not None or run.deploy_artifact_key is not None:
         raise InvalidStateError("A deployment is already in progress or completed for this run.")
 
-    task = run_deployment.delay(run_id, user.sub, request.name)
+    # Dispatch by name so the API never imports the worker's task modules.
+    task = celery_app.send_task("worker.deployment.run_deployment", args=[run_id, user.sub, request.name])
     update_deploy_task_id(db, run_id=run_id, deploy_task_id=task.id)
     return {"task_id": task.id}
 

@@ -4,7 +4,7 @@ import ModelSettingsSection from './ModelSettingsSection'
 import HyperparametersSection from './HyperparametersSection'
 import { startTraining, getTrainingOptions, getTrainingLimits, type TrainingOptions, type TrainingLimits } from '../../services/trainingService'
 import { getDatasets, type Dataset } from '../../services/datasetService'
-import { ApiError } from '../../api/client'
+import { ApiError, errorDetail } from '../../api/client'
 import './TrainingForm.css'
 
 export interface TrainingFormData {
@@ -62,6 +62,8 @@ export default function TrainingForm() {
   const [started, setStarted] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  // Set when the options can't be loaded, e.g. 503 because no training worker is online.
+  const [optionsError, setOptionsError] = useState<string | null>(null)
 
   useEffect(() => {
     getTrainingOptions()
@@ -69,7 +71,10 @@ export default function TrainingForm() {
         console.log('Training options:', data)
         setOptions(data)
       })
-      .catch(console.error)
+      .catch(err => {
+        console.error(err)
+        setOptionsError(errorDetail(err, 'Could not load the available models and devices.'))
+      })
     getTrainingLimits().then(setLimits).catch(console.error)
     getDatasets().then(setDatasets).catch(console.error)
   }, [])
@@ -159,7 +164,7 @@ export default function TrainingForm() {
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 429 || err.status === 503) {
-          setSubmitError(err.message)
+          setSubmitError(errorDetail(err, 'Could not start training. Please try again.'))
         } else if (err.status === 409) {
           try {
             const body = JSON.parse(err.message)
@@ -195,6 +200,7 @@ export default function TrainingForm() {
 
   return (
     <form className="training-form" onSubmit={handleSubmit} noValidate>
+      {optionsError && <p className="training-error-msg">{optionsError}</p>}
       <DataConfigSection values={form} onChange={handleChange} onDatasetChange={handleDatasetChange} datasets={datasets} limits={limits} fieldErrors={fieldErrors} />
       <ModelSettingsSection values={form} onChange={handleChange} onToggle={handleToggle} backbones={options.backbones} poolingMethods={options.poolingMethods} fieldErrors={fieldErrors} />
       <HyperparametersSection values={form} onChange={handleChange} onDeviceChange={handleDeviceChange} gpuIndexes={options.gpuIndexes} cudaAvailable={options.cudaAvailable} mpsAvailable={options.mpsAvailable} limits={limits} fieldErrors={fieldErrors} />

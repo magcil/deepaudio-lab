@@ -2,9 +2,7 @@
 import asyncio
 import json
 
-import torch
 from celery.result import AsyncResult
-from deepaudiox import AVAILABLE_BACKBONES, AVAILABLE_POOLING
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
@@ -14,9 +12,8 @@ from db.session import get_db
 from repositories import run_repository
 from schemas.train_params import TrainingOptionsResponse, TrainParams
 from schemas.user_info import UserInfo
-from services import concurrency_service, limit_service, run_service
+from services import concurrency_service, limit_service, run_service, worker_capabilities
 from worker.app import celery_app
-from worker.training import run_training
 
 router = APIRouter(prefix="/train", tags=["Training"])
 
@@ -45,7 +42,10 @@ def train(params: TrainParams, db: Session = Depends(get_db), user: UserInfo = D
     run_detail = run_service.register_train(db, params, owner_id=user.sub)
     run_id = run_detail["id"]
     class_mapping = run_detail["exp_params"]["class_mapping"]
-    task = run_training.delay(params.model_dump(), class_mapping, run_id, user.sub)
+    # Dispatch by name so the API never imports the torch-based training code.
+    task = celery_app.send_task(
+        "worker.training.run_training", args=[params.model_dump(), class_mapping, run_id, user.sub]
+    )
     run_repository.update_task_id(db, run_id, task.id)
     return {"task_id": task.id}
 
@@ -54,22 +54,22 @@ def train(params: TrainParams, db: Session = Depends(get_db), user: UserInfo = D
 def get_training_options(_: UserInfo = Depends(get_current_user)):
     """Retrieve available deepaudiox backbones, pooling methods, and GPU indexes.
 
+    These describe the training worker, which publishes them to Redis
+    (see services/worker_capabilities.py); the API itself has no PyTorch.
+
+    Raises:
+        WorkerUnavailableError: If no training worker is online (→ 503).
+
     Returns:
         dict: Lists containing available backbones, pooling methods, and GPU indexes.
     """
-    backbones = list(AVAILABLE_BACKBONES)
-    pooling_methods = list(AVAILABLE_POOLING)
-
-    cuda_available = torch.cuda.is_available()
-    mps_available = torch.backends.mps.is_available()
-    gpu_indexes = list(range(torch.cuda.device_count())) if cuda_available else []
-
+    capabilities = worker_capabilities.require()
     return {
-        "backbones": backbones,
-        "pooling_methods": pooling_methods,
-        "gpu_indexes": gpu_indexes,
-        "cuda_available": cuda_available,
-        "mps_available": mps_available,
+        "backbones": capabilities["backbones"],
+        "pooling_methods": capabilities["pooling_methods"],
+        "gpu_indexes": capabilities["gpu_indexes"],
+        "cuda_available": capabilities["cuda_available"],
+        "mps_available": capabilities["mps_available"],
     }
 
 

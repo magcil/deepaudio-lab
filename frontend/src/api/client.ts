@@ -11,6 +11,17 @@ export class ApiError extends Error {
   }
 }
 
+/** The backend's human-readable `detail` string from an ApiError, or `fallback`. */
+export function errorDetail(err: unknown, fallback: string): string {
+  if (!(err instanceof ApiError)) return fallback
+  try {
+    const body = JSON.parse(err.message)
+    return typeof body?.detail === 'string' ? body.detail : fallback
+  } catch {
+    return fallback
+  }
+}
+
 async function authHeaders(): Promise<Record<string, string>> {
   await keycloak.updateToken(30)
   return {

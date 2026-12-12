@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import EvalHyperparametersSection from './EvalHyperparametersSection'
 import { startEvaluation, getEvaluationOptions, getEvaluationLimits, getTrainRuns, type TrainRun, type EvaluationLimits } from '../../services/evaluationService'
 import { getDatasetSplits } from '../../services/datasetService'
-import { ApiError } from '../../api/client'
+import { ApiError, errorDetail } from '../../api/client'
 import '../training/TrainingForm.css'
 import './EvaluationForm.css'
 
@@ -35,6 +35,8 @@ export default function EvaluationForm() {
   const [started, setStarted] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  // Set when the options can't be loaded, e.g. 503 because no training worker is online.
+  const [optionsError, setOptionsError] = useState<string | null>(null)
   const [form, setForm] = useState<EvaluationFormData>(INITIAL_FORM)
 
   useEffect(() => {
@@ -44,7 +46,10 @@ export default function EvaluationForm() {
         setCudaAvailable(data.cudaAvailable)
         setMpsAvailable(data.mpsAvailable)
       })
-      .catch(console.error)
+      .catch(err => {
+        console.error(err)
+        setOptionsError(errorDetail(err, 'Could not load the available devices.'))
+      })
 
     getEvaluationLimits().then(setLimits).catch(console.error)
 
@@ -122,7 +127,7 @@ export default function EvaluationForm() {
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 429 || err.status === 503) {
-          setSubmitError(err.message)
+          setSubmitError(errorDetail(err, 'Could not start evaluation. Please try again.'))
         } else if (err.status === 422) {
           try {
             const body = JSON.parse(err.message)
@@ -157,6 +162,7 @@ export default function EvaluationForm() {
 
   return (
     <form className="training-form" onSubmit={handleSubmit} noValidate>
+      {optionsError && <p className="training-error-msg">{optionsError}</p>}
       <div className="experiment-picker">
         <div className="experiment-picker-row">
           <button

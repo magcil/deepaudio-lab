@@ -1,29 +1,12 @@
-from functools import lru_cache
-
 from sqlalchemy import JSON, Boolean, Column, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import relationship, validates
 
 from db.session import Base
 
-
-# Supported backbone/pooling names are sourced from DeepAudioX. They are imported
-# LAZILY (inside these cached accessors) rather than at module load, so merely
-# importing this model does not pull in deepaudiox — and therefore torch. The
-# validators below only run when an attribute is assigned (in the API/training
-# worker, which have deepaudiox); loading a row from the DB never triggers them,
-# so the lean maintenance worker can import this model without deepaudiox.
-@lru_cache(maxsize=1)
-def _valid_backbones() -> frozenset[str]:
-    from deepaudiox.schemas.types import BackboneName
-
-    return frozenset(BackboneName.__args__)
-
-
-@lru_cache(maxsize=1)
-def _valid_poolings() -> frozenset[str]:
-    from deepaudiox.modules.pooling import POOLING
-
-    return frozenset(POOLING.keys())
+# Supported backbone/pooling names come from the training worker through Redis
+# (services/worker_capabilities.py), so this model never imports deepaudiox or
+# torch and the lean API / maintenance images can use it.
+from services.worker_capabilities import check_choice
 
 
 class ExperimentParams(Base):
@@ -102,7 +85,7 @@ class ExperimentParams(Base):
         """Validate that the selected backbone is supported.
 
         Ensures that the provided backbone name exists in the list of
-        supported DeepAudioX backbones.
+        backbones offered by the training worker.
 
         Args:
             key (str): SQLAlchemy attribute name being validated ("backbone").
@@ -114,10 +97,7 @@ class ExperimentParams(Base):
         Returns:
             str: Validated backbone name.
         """
-        valid = _valid_backbones()
-        if value not in valid:
-            raise ValueError(f"Invalid backbone '{value}'. Must be one of: {sorted(valid)}")
-        return value
+        return check_choice(value, "backbones", "backbone")
 
     @validates("pooling")
     def _validate_pooling(self, key: str, value: str) -> str:
@@ -136,7 +116,4 @@ class ExperimentParams(Base):
         Returns:
             str: Validated pooling method.
         """
-        valid = _valid_poolings()
-        if value not in valid:
-            raise ValueError(f"Invalid pooling '{value}'. Must be one of: {sorted(valid)}")
-        return value
+        return check_choice(value, "pooling_methods", "pooling")

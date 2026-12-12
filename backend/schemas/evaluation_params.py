@@ -1,9 +1,8 @@
 # schemas/evaluation_params.py
-from deepaudiox.schemas.types import DeviceName
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
-VALID_DEVICES: frozenset[str] = frozenset(DeviceName.__args__)
+from services.worker_capabilities import check_choice
 
 
 class EvaluationParams(BaseModel):
@@ -59,8 +58,8 @@ class EvaluationParams(BaseModel):
     def validate_device(cls, v: str) -> str:
         """Validate that the device is supported.
 
-        Ensures the provided device matches one of the allowed values
-        defined in :data:`VALID_DEVICES`.
+        Ensures the provided device is one the training worker supports
+        (see :mod:`services.worker_capabilities`).
 
         Args:
             v (str): Normalized device string.
@@ -71,9 +70,7 @@ class EvaluationParams(BaseModel):
         Returns:
             str: The validated device string.
         """
-        if v not in VALID_DEVICES:
-            raise ValueError(f"Invalid device '{v}'. Must be one of: {sorted(VALID_DEVICES)}")
-        return v
+        return check_choice(v, "devices", "device")
 
     @model_validator(mode="after")
     def clear_gpu_index_for_non_cuda(self) -> "EvaluationParams":
