@@ -6,6 +6,7 @@ import models  # noqa: F401 — registers all SQLAlchemy models in this process
 import worker.capabilities  # noqa: F401 — publishes this worker's devices/models to Redis on startup
 from schemas.train_params import TrainParams
 from services.heartbeat import heartbeat
+from services.task_events import throttled_publisher
 from services.training_service import TrainingService
 from worker.app import celery_app
 
@@ -14,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 @celery_app.task(bind=True)
 def run_training(self, params: dict, class_mapping: dict, run_id: int, user_id: str):
+    notify = throttled_publisher(user_id, run_id)
+
     def progress_callback(
         epoch, total_epochs, train_loss, val_loss, best_val_loss, current_patience, total_patience, elapsed, eta
     ):
@@ -34,6 +37,7 @@ def run_training(self, params: dict, class_mapping: dict, run_id: int, user_id: 
                 "total_patience": total_patience,
             },
         )
+        notify()
 
     service = TrainingService()
     try:

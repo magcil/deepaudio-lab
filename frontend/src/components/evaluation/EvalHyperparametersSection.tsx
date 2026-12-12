@@ -1,5 +1,6 @@
 import type { EvaluationFormData } from './EvaluationForm'
 import type { EvaluationLimits } from '../../services/evaluationService'
+import { Alert, DeviceSelector, Field, FormSection } from '../ui/ui'
 
 interface Props {
   values: Pick<EvaluationFormData, 'batchSize' | 'workers' | 'device' | 'gpuIndex'>
@@ -15,110 +16,41 @@ interface Props {
 export default function EvalHyperparametersSection({ values, onChange, onDeviceChange, gpuIndexes, cudaAvailable, mpsAvailable, limits, fieldErrors }: Props) {
   const deviceUnavailableMessage =
     values.device === 'gpu' && !cudaAvailable
-      ? 'No CUDA GPU detected on this machine. Evaluation will fall back to CPU.'
+      ? 'No CUDA GPU detected on the worker. Evaluation will fall back to CPU.'
       : values.device === 'mps' && !mpsAvailable
-      ? 'MPS is not available on this machine. Evaluation will fall back to CPU.'
+      ? 'MPS is not available on the worker. Evaluation will fall back to CPU.'
       : null
 
   return (
-    <div className="form-card">
-      <h3 className="form-section-title">Evaluation Hyperparameters</h3>
+    <FormSection step={2} title="Runtime" description="How the test set is batched and where inference runs.">
+      <div className="field-grid field-grid--3">
+        <Field label="Batch size" tag={limits ? `max ${limits.max_batch_size}` : undefined} htmlFor="batchSize" error={fieldErrors.batchSize}>
+          <input id="batchSize" name="batchSize" className="input" type="number" placeholder={limits ? `1 – ${limits.max_batch_size}` : 'e.g. 32'}
+            min={1} max={limits?.max_batch_size} step={1} value={values.batchSize} onChange={onChange} aria-invalid={!!fieldErrors.batchSize} required />
+        </Field>
 
-      <div className="form-row">
-        <div className="form-field">
-          <label htmlFor="batchSize">
-            Batch Size
-            {limits && <span className="field-hint">max {limits.max_batch_size}</span>}
-          </label>
-          <input
-            id="batchSize"
-            name="batchSize"
-            type="number"
-            placeholder={limits ? `1 – ${limits.max_batch_size}` : 'e.g. 32'}
-            min={1}
-            max={limits?.max_batch_size}
-            step={1}
-            value={values.batchSize}
-            onChange={onChange}
-            required
-          />
-          {fieldErrors.batchSize && <span className="field-error">{fieldErrors.batchSize}</span>}
-        </div>
+        <Field label="Data workers" tag={limits ? `max ${limits.max_num_workers}` : undefined} htmlFor="workers" error={fieldErrors.workers}>
+          <input id="workers" name="workers" className="input" type="number" placeholder={limits ? `1 – ${limits.max_num_workers}` : '1'}
+            min={1} max={limits?.max_num_workers} step={1} value={values.workers} onChange={onChange} aria-invalid={!!fieldErrors.workers} required />
+        </Field>
 
-        <div className="form-field">
-          <label htmlFor="workers">
-            Workers
-            {limits && <span className="field-hint">max {limits.max_num_workers}</span>}
-          </label>
-          <input
-            id="workers"
-            name="workers"
-            type="number"
-            placeholder={limits ? `1 – ${limits.max_num_workers}` : '1'}
-            min={1}
-            max={limits?.max_num_workers}
-            step={1}
-            value={values.workers}
-            onChange={onChange}
-            required
-          />
-          {fieldErrors.workers && <span className="field-error">{fieldErrors.workers}</span>}
-        </div>
+        <Field label="Device">
+          <DeviceSelector value={values.device} onChange={onDeviceChange} cudaAvailable={cudaAvailable} mpsAvailable={mpsAvailable} />
+        </Field>
+
+        {values.device === 'gpu' && (
+          <Field label="GPU" htmlFor="gpuIndex" error={fieldErrors.gpuIndex}>
+            <select id="gpuIndex" name="gpuIndex" className="select" value={values.gpuIndex} onChange={onChange} aria-invalid={!!fieldErrors.gpuIndex} required>
+              <option value="" disabled>Select GPU</option>
+              {gpuIndexes.map(i => <option key={i} value={i}>GPU {i}</option>)}
+            </select>
+          </Field>
+        )}
+
+        {deviceUnavailableMessage && (
+          <div className="span-3"><Alert tone="warn">{deviceUnavailableMessage}</Alert></div>
+        )}
       </div>
-
-      <div className="form-row">
-        <div className="form-field">
-          <label>Device</label>
-          <div className="toggle-group">
-            <button
-              type="button"
-              className={`toggle-btn ${values.device === 'cpu' ? 'active' : ''}`}
-              onClick={() => onDeviceChange('cpu')}
-            >
-              CPU
-            </button>
-            <button
-              type="button"
-              className={`toggle-btn ${values.device === 'gpu' ? 'active' : ''}`}
-              onClick={() => onDeviceChange('gpu')}
-              title={!cudaAvailable ? 'No CUDA GPU detected' : undefined}
-            >
-              GPU
-            </button>
-            <button
-              type="button"
-              className={`toggle-btn ${values.device === 'mps' ? 'active' : ''}`}
-              onClick={() => onDeviceChange('mps')}
-              title={!mpsAvailable ? 'MPS not available' : undefined}
-            >
-              MPS
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {deviceUnavailableMessage && (
-        <p className="device-unavailable-msg">{deviceUnavailableMessage}</p>
-      )}
-
-      {values.device === 'gpu' && (
-        <div className="form-field">
-          <label htmlFor="gpuIndex">GPU Index</label>
-          <select
-            id="gpuIndex"
-            name="gpuIndex"
-            value={values.gpuIndex}
-            onChange={onChange}
-            required
-          >
-            <option value="" disabled>Select GPU</option>
-            {gpuIndexes.map(i => (
-              <option key={i} value={i}>{i}</option>
-            ))}
-          </select>
-          {fieldErrors.gpuIndex && <span className="field-error">{fieldErrors.gpuIndex}</span>}
-        </div>
-      )}
-    </div>
+    </FormSection>
   )
 }

@@ -396,7 +396,7 @@ Two complementary views:
 - **Homepage experiment cards:** each card shows the run's name, description, and status (e.g. `TRAINING`). Click a card to open its **detail page**, which shows live train/validation loss curves (hover for exact values) and the full run configuration in a structured view.
 - **Activity Monitor:** a live table of all running jobs (training, evaluation, deployment), each row showing status, start time, experiment name, job type, a progress bar, current/best validation loss, patience counter, elapsed time, and ETA.
 
-> The Activity Monitor does not auto-refresh. Press **Refresh** to pull the latest state. Completed jobs disappear from this view; check the experiment's Homepage card for final results.
+> The Activity Monitor updates live: the server pushes changes the moment a job is queued, starts, reports progress or finishes (the badge in the top-right shows **Live · streaming**). If the live connection is unavailable it falls back to checking every few seconds (**Polling**) and keeps retrying. Use **Pause** to freeze the view. Jobs that complete while the page is open move to **Finished this session**, with a link to the results.
 
 ### 5. Evaluate a Model
 
@@ -509,6 +509,7 @@ All routes except the health check require a Bearer JWT issued by Keycloak, vali
 | runs | POST | `/runs/{id}/deploy` | Regular | Trigger async deployment bundle creation |
 | runs | GET | `/runs/{id}/deploy/download` | Regular | Generate a fresh presigned bundle download URL |
 | tasks | GET | `/tasks/` | Regular | List active tasks + failures from the last 24 hours |
+| tasks | GET | `/tasks/stream` | Regular | Server-Sent Events: the same list, pushed on connect and whenever a task changes |
 
 ## Security
 
@@ -529,6 +530,8 @@ Object storage (SeaweedFS, S3-compatible) is organized into three buckets:
 Client-side uploads go straight from the browser to storage via presigned URLs, keeping large binary payloads off the API tier. The expected `{split}/{class}/{file}.wav` structure is validated at training time. If it doesn't conform, the training task fails with a clear error.
 
 **Asynchronous task state** is tracked in two tiers: coarse status (`pending`/`in_progress`/`failed`/`successful`) is persisted in PostgreSQL as the authoritative record; fine-grained progress (epoch, per-epoch loss, ETA) is written ephemerally to Redis during execution and polled on demand via `GET /train/progress/{task_id}`.
+
+**Live updates** use Redis pub/sub and Server-Sent Events. Whenever a task is queued (API), starts or finishes (Celery signal hooks in `worker/signals.py`), or reports progress (next to each `update_state`), a small notification is published on the owner's channel `task-events:<user_id>` (`services/task_events.py`). `GET /tasks/stream` subscribes to that channel (admins: all channels) and sends the client a freshly built task list on each notification, plus a periodic resync and keep-alives. Notifications carry no state themselves, so a lost message can't leave a client wrong. The stream closes when the access token expires (`reauth` event) and the browser reconnects with a refreshed token; the frontend falls back to polling `GET /tasks/` if the stream is unavailable. Behind a reverse proxy, response buffering must be off for `/tasks/stream` (already configured in `deploy/nginx/default.conf.template`).
 
 ## Database Schema
 

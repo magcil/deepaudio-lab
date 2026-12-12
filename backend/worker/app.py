@@ -34,6 +34,8 @@ celery_app = Celery(
     # unaffected by this.
 )
 
+import worker.signals  # noqa: E402, F401 — pushes task start/finish events to SSE subscribers
+
 celery_app.conf.update(
     task_track_started=True,
     worker_prefetch_multiplier=1,

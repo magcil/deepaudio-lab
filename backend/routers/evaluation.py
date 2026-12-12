@@ -13,6 +13,7 @@ from repositories import run_repository
 from schemas.evaluation_params import EvaluationOptionsResponse, EvaluationParams
 from schemas.user_info import UserInfo
 from services import concurrency_service, limit_service, run_service, worker_capabilities
+from services.task_events import publish_task_event
 from worker.app import celery_app
 
 router = APIRouter(prefix="/evaluate", tags=["Evaluation"])
@@ -75,6 +76,7 @@ def evaluate(params: EvaluationParams, db: Session = Depends(get_db), user: User
     # Dispatch by name so the API never imports the torch-based evaluation code.
     task = celery_app.send_task("worker.evaluation.run_evaluation", args=[run_id, exp_params, user.sub])
     run_repository.update_task_id(db, run_id, task.id)
+    publish_task_event(user.sub, run_id, "queued")
     return {"task_id": task.id}
 
 

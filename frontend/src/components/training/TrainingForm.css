@@ -1,203 +1,112 @@
-/* ── Training Form ── */
-.form-card {
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 12px;
-  padding: 28px 32px;
-  max-width: 640px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+/* Shared by the Training and Evaluation forms. */
+
+.train-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 20px;
+  align-items: start;
 }
 
-.form-section-title {
-  margin: 0 0 24px;
-  font-size: 16px;
-  font-weight: 600;
-  color: #e5ecf6;
-}
-
-.training-form {
+.train-layout__main {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
+  min-width: 0;
 }
 
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+.train-layout__aside {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
   gap: 16px;
 }
 
-.form-field {
+/* Run summary */
+.summary-card { display: flex; flex-direction: column; gap: 14px; }
+
+.summary-list {
+  margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-.form-field label {
-  margin-top: 15px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #9fb5d1;
-  display: flex;
-  align-items: center;
   gap: 8px;
 }
 
-.field-optional {
-  font-size: 11px;
-  font-weight: 400;
-  color: #5a7a9e;
-  background: rgba(90, 122, 158, 0.12);
-  padding: 1px 6px;
-  border-radius: 4px;
-}
-
-.field-hint {
-  margin-left: 8px;
-  font-size: 11px;
-  font-weight: 400;
-  color: #5a7a9e;
-  background: rgba(90, 122, 158, 0.12);
-  padding: 1px 6px;
-  border-radius: 4px;
-}
-
-.form-field input,
-.form-field textarea {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  padding: 10px 14px;
-  color: #e5ecf6;
-  font-size: 14px;
-  font-family: inherit;
-  outline: none;
-  transition: border-color 0.15s;
-}
-
-.form-field input::placeholder,
-.form-field textarea::placeholder {
-  color: #4a6280;
-}
-
-.form-field input:focus,
-.form-field textarea:focus {
-  border-color: rgba(99, 155, 255, 0.5);
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.form-field select {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  padding: 10px 14px;
-  color: #e5ecf6;
-  font-size: 14px;
-  font-family: inherit;
-  outline: none;
-  cursor: pointer;
-  transition: border-color 0.15s;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%239fb5d1' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 14px center;
-  padding-right: 36px;
-}
-
-.form-field select:focus {
-  border-color: rgba(99, 155, 255, 0.5);
-  background-color: rgba(255, 255, 255, 0.06);
-}
-
-.form-field select option {
-  background: #0f1a2f;
-  color: #e5ecf6;
-}
-
-.toggle-group {
+.summary-list > div {
   display: flex;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.summary-list dt { color: var(--text-muted); white-space: nowrap; }
+.summary-list dd {
+  margin: 0;
+  text-align: right;
+  color: var(--text);
+  font-weight: 500;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.toggle-btn {
-  flex: 1;
-  padding: 10px 0;
-  background: transparent;
-  border: none;
-  color: #9fb5d1;
-  font-size: 14px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
+.summary-card__submit { width: 100%; }
 
-.toggle-btn + .toggle-btn {
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.toggle-btn.active {
-  background: #3b6fd4;
-  color: #fff;
-}
-
-.device-unavailable-msg {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: #f6a35a;
+/* Worker status */
+.worker-card__head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
 }
 
-.device-unavailable-msg::before {
-  content: '⚠';
+.worker-card__head .card__title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+}
+
+.worker-card__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   font-size: 13px;
 }
 
-.form-actions {
-  padding-top: 4px;
+.worker-card__list li { display: flex; align-items: center; gap: 9px; }
+.worker-card__label { flex: 1; color: var(--text-muted); }
+.worker-card__detail { color: var(--text); font-weight: 500; }
+
+.worker-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  opacity: 0.6;
 }
 
-.btn-primary {
-  background: #3b6fd4;
-  color: #fff;
-  border: none;
+.worker-dot.is-ok { background: var(--ok); opacity: 1; box-shadow: 0 0 0 3px var(--ok-soft); }
+
+/* Option description shown under a select */
+.option-help {
+  display: flex;
+  gap: 8px;
+  padding: 9px 11px;
   border-radius: 8px;
-  padding: 10px 24px;
-  font-size: 14px;
-  font-weight: 500;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 0.15s;
+  background: var(--accent-soft);
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.45;
 }
 
-.btn-primary:hover {
-  background: #4d7fe0;
-}
+.option-help svg { flex-shrink: 0; margin-top: 2px; color: var(--accent); }
 
-.btn-primary:disabled {
-  background: rgba(59, 111, 212, 0.35);
-  color: rgba(255, 255, 255, 0.35);
-  cursor: not-allowed;
-}
-
-.training-started-msg {
-  margin: 12px 0 0;
-  font-size: 13px;
-  color: #6fcf97;
-}
-
-.training-error-msg {
-  margin: 12px 0 0;
-  font-size: 13px;
-  color: #eb5757;
-}
-
-.field-error {
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  color: #eb5757;
+@media (max-width: 1100px) {
+  .train-layout { grid-template-columns: minmax(0, 1fr); }
+  .train-layout__aside { position: static; }
 }

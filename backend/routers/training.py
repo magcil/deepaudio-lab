@@ -13,6 +13,7 @@ from repositories import run_repository
 from schemas.train_params import TrainingOptionsResponse, TrainParams
 from schemas.user_info import UserInfo
 from services import concurrency_service, limit_service, run_service, worker_capabilities
+from services.task_events import publish_task_event
 from worker.app import celery_app
 
 router = APIRouter(prefix="/train", tags=["Training"])
@@ -47,6 +48,7 @@ def train(params: TrainParams, db: Session = Depends(get_db), user: UserInfo = D
         "worker.training.run_training", args=[params.model_dump(), class_mapping, run_id, user.sub]
     )
     run_repository.update_task_id(db, run_id, task.id)
+    publish_task_event(user.sub, run_id, "queued")
     return {"task_id": task.id}
 
 

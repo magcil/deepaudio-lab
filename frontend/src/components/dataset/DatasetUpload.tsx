@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
-import './DatasetUpload.css'
 import DatasetUploadModal from './DatasetUploadModal'
+import Icon from '../ui/Icon'
 
 export interface FileEntry {
   path: string
@@ -14,9 +14,10 @@ export interface DatasetMeta {
 
 interface Props {
   onFilesSelected?: (entries: FileEntry[], meta: DatasetMeta) => void
+  disabled?: boolean
 }
 
-export default function DatasetUpload({ onFilesSelected }: Props) {
+export default function DatasetUpload({ onFilesSelected, disabled = false }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [name, setName] = useState('')
@@ -57,8 +58,9 @@ export default function DatasetUpload({ onFilesSelected }: Props) {
         {...{ webkitdirectory: '' } as React.InputHTMLAttributes<HTMLInputElement>}
       />
 
-      <button className="btn-upload" onClick={openModal}>
-        Upload Dataset
+      <button type="button" className="btn btn--primary" onClick={openModal} disabled={disabled}>
+        <Icon name="upload" size={15} />
+        {disabled ? 'Uploading…' : 'Upload dataset'}
       </button>
 
       {modalOpen && (

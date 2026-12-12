@@ -3,6 +3,9 @@ import type { TrainingFormData } from './TrainingForm'
 import type { Dataset } from '../../services/datasetService'
 import type { TrainingLimits } from '../../services/trainingService'
 import { getDatasetSplits } from '../../services/datasetService'
+import { formatBytes } from '../../utils/format'
+import type { Navigate } from '../../types/navigation'
+import { Field, FormSection } from '../ui/ui'
 
 interface Props {
   values: Pick<TrainingFormData, 'experimentName' | 'description' | 'datasetId' | 'trainingSet' | 'validationSet' | 'samplingRate' | 'segmentDuration'>
@@ -11,136 +14,155 @@ interface Props {
   datasets: Dataset[]
   limits: TrainingLimits | null
   fieldErrors: Record<string, string>
+  onNavigate: Navigate
 }
 
-export default function DataConfigSection({ values, onChange, onDatasetChange, datasets, limits, fieldErrors }: Props) {
-  const [splits, setSplits] = useState<string[]>([])
+export default function DataConfigSection({ values, onChange, onDatasetChange, datasets, limits, fieldErrors, onNavigate }: Props) {
+  // Splits are cached per dataset id; anything else is treated as "no splits yet".
+  const [loadedSplits, setLoadedSplits] = useState<{ id: number; splits: string[] } | null>(null)
+  const splits = loadedSplits && loadedSplits.id === values.datasetId ? loadedSplits.splits : []
 
   useEffect(() => {
-    if (values.datasetId === null) {
-      setSplits([])
-      return
-    }
-    getDatasetSplits(values.datasetId).then(setSplits).catch(() => setSplits([]))
+    const id = values.datasetId
+    if (id === null) return
+    getDatasetSplits(id)
+      .then(s => setLoadedSplits({ id, splits: s }))
+      .catch(() => setLoadedSplits({ id, splits: [] }))
   }, [values.datasetId])
 
+  const ready = datasets.filter(ds => ds.status === 'ready')
+  const selected = ready.find(ds => ds.id === values.datasetId)
+
   return (
-    <div className="form-card">
-      <h3 className="form-section-title">Data Configuration</h3>
+    <FormSection step={1} title="Data" description="Name the experiment and choose which audio to learn from.">
+      <div className="field-grid">
+        <Field label="Experiment name" htmlFor="experimentName" error={fieldErrors.experimentName} className="span-2">
+          <input
+            id="experimentName"
+            name="experimentName"
+            className="input"
+            type="text"
+            placeholder="e.g. gtzan-beats-gap-v1"
+            value={values.experimentName}
+            onChange={onChange}
+            aria-invalid={!!fieldErrors.experimentName}
+            required
+          />
+        </Field>
 
-      <div className="form-field">
-        <label htmlFor="experimentName">Experiment Name</label>
-        <input
-          id="experimentName"
-          name="experimentName"
-          type="text"
-          placeholder="Name for this experiment"
-          value={values.experimentName}
-          onChange={onChange}
-          required
-        />
-        {fieldErrors.experimentName && <span className="field-error">{fieldErrors.experimentName}</span>}
-      </div>
+        <Field label="Description" tag="optional" htmlFor="description" error={fieldErrors.description} className="span-2">
+          <textarea
+            id="description"
+            name="description"
+            className="textarea"
+            placeholder="What are you testing with this run?"
+            value={values.description}
+            onChange={onChange}
+            rows={2}
+            maxLength={500}
+          />
+        </Field>
 
-      <div className="form-field">
-        <label htmlFor="description">
-          Description
-          <span className="field-optional">optional</span>
-        </label>
-        <textarea
-          id="description"
-          name="description"
-          placeholder="Brief description of this experiment"
-          value={values.description}
-          onChange={onChange}
-          rows={2}
-          maxLength={500}
-        />
-        {fieldErrors.description && <span className="field-error">{fieldErrors.description}</span>}
-      </div>
-
-      <div className="form-field">
-        <label htmlFor="datasetId">Select Dataset</label>
-        <select
-          id="datasetId"
-          value={values.datasetId ?? ''}
-          onChange={e => onDatasetChange(e.target.value ? Number(e.target.value) : null)}
-          required
+        <Field
+          label="Dataset"
+          htmlFor="datasetId"
+          error={fieldErrors.datasetId}
+          className="span-2"
+          help={
+            ready.length === 0 ? (
+              <>No ready datasets yet. <button type="button" className="link-btn" onClick={() => onNavigate('datasets')}>Upload one first</button>.</>
+            ) : selected ? (
+              `${selected.num_files ?? '?'} files · ${formatBytes(selected.size_bytes)}`
+            ) : undefined
+          }
         >
-          <option value="">Select a dataset</option>
-          {datasets.filter(ds => ds.status === 'ready').map(ds => (
-            <option key={ds.id} value={ds.id}>{ds.name}</option>
-          ))}
-        </select>
-        {fieldErrors.datasetId && <span className="field-error">{fieldErrors.datasetId}</span>}
-      </div>
-
-      {values.datasetId !== null && (
-        <div className="form-field">
-          <label htmlFor="trainingSet">Training Set</label>
-          <select id="trainingSet" name="trainingSet" value={values.trainingSet} onChange={onChange} required>
-            <option value="">Select a split</option>
-            {splits.map(s => (
-              <option key={s} value={s}>{s}</option>
+          <select
+            id="datasetId"
+            name="datasetId"
+            className="select"
+            value={values.datasetId ?? ''}
+            onChange={e => onDatasetChange(e.target.value ? Number(e.target.value) : null)}
+            aria-invalid={!!fieldErrors.datasetId}
+            required
+          >
+            <option value="">Select a dataset</option>
+            {ready.map(ds => (
+              <option key={ds.id} value={ds.id}>{ds.name}</option>
             ))}
           </select>
-          {fieldErrors.trainingSet && <span className="field-error">{fieldErrors.trainingSet}</span>}
-        </div>
-      )}
+        </Field>
 
-      {values.datasetId !== null && (
-        <div className="form-field">
-          <label htmlFor="validationSet">
-            Validation Set
-            <span className="field-optional">optional</span>
-          </label>
-          <select id="validationSet" name="validationSet" value={values.validationSet} onChange={onChange}>
-            <option value="">None</option>
-            {splits.map(s => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-        </div>
-      )}
+        {values.datasetId !== null && (
+          <>
+            <Field label="Training split" htmlFor="trainingSet" error={fieldErrors.trainingSet}>
+              <select
+                id="trainingSet"
+                name="trainingSet"
+                className="select"
+                value={values.trainingSet}
+                onChange={onChange}
+                aria-invalid={!!fieldErrors.trainingSet}
+                required
+              >
+                <option value="">Select a split</option>
+                {splits.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </Field>
 
-      <div className="form-row">
-        <div className="form-field">
-          <label htmlFor="samplingRate">Sampling Rate (Hz)</label>
+            <Field
+              label="Validation split"
+              tag="optional"
+              htmlFor="validationSet"
+              help={values.validationSet ? undefined : 'None holds out 20% of the training split.'}
+            >
+              <select id="validationSet" name="validationSet" className="select" value={values.validationSet} onChange={onChange}>
+                <option value="">None (auto 80 / 20)</option>
+                {splits.filter(s => s !== values.trainingSet).map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </Field>
+          </>
+        )}
+
+        <Field label="Sampling rate (Hz)" htmlFor="samplingRate" error={fieldErrors.samplingRate} help="Rate of your audio files.">
           <input
             id="samplingRate"
             name="samplingRate"
+            className="input"
             type="number"
-            placeholder="e.g. 22050"
+            placeholder="e.g. 16000"
             min={1}
             max={44100}
             step={1}
             value={values.samplingRate}
             onChange={onChange}
+            aria-invalid={!!fieldErrors.samplingRate}
             required
           />
-          {fieldErrors.samplingRate && <span className="field-error">{fieldErrors.samplingRate}</span>}
-        </div>
+        </Field>
 
-        <div className="form-field">
-          <label htmlFor="segmentDuration">
-            Segment Duration (s)
-            {limits && <span className="field-hint">max {limits.max_segment_duration}s</span>}
-          </label>
+        <Field
+          label="Segment duration (s)"
+          tag={limits ? `max ${limits.max_segment_duration}s` : undefined}
+          htmlFor="segmentDuration"
+          error={fieldErrors.segmentDuration}
+          help="Clips are cut into segments of this length."
+        >
           <input
             id="segmentDuration"
             name="segmentDuration"
+            className="input"
             type="number"
-            placeholder="e.g. 1.5"
+            placeholder="e.g. 2"
             min={0.01}
             max={limits?.max_segment_duration}
             step={0.01}
             value={values.segmentDuration}
             onChange={onChange}
+            aria-invalid={!!fieldErrors.segmentDuration}
             required
           />
-          {fieldErrors.segmentDuration && <span className="field-error">{fieldErrors.segmentDuration}</span>}
-        </div>
+        </Field>
       </div>
-    </div>
+    </FormSection>
   )
 }

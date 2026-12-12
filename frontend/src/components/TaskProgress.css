@@ -1,0 +1,19 @@
+.task-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-progress__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.task-progress__step { font-size: 13px; color: var(--text-muted); font-weight: 500; }
+.task-progress__pct { font-size: 13px; font-weight: 650; color: var(--text); }
+
+.task-progress--compact { gap: 6px; }
+.task-progress--compact .task-progress__step,
+.task-progress--compact .task-progress__pct { font-size: 12px; }

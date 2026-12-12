@@ -10,6 +10,7 @@ from repositories.run_repository import update_deploy_task_id
 from schemas.deploy_request import DeployRequest
 from schemas.user_info import UserInfo
 from services.deployment_service import generate_download_url
+from services.task_events import publish_task_event
 from worker.app import celery_app
 
 router = APIRouter(prefix="/runs", tags=["Deployment"])
@@ -54,6 +55,7 @@ def create_bundle(
     # Dispatch by name so the API never imports the worker's task modules.
     task = celery_app.send_task("worker.deployment.run_deployment", args=[run_id, user.sub, request.name])
     update_deploy_task_id(db, run_id=run_id, deploy_task_id=task.id)
+    publish_task_event(user.sub, run_id, "queued")
     return {"task_id": task.id}
 
 

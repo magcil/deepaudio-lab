@@ -1,3 +1,5 @@
+from typing import NamedTuple
+
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -90,6 +92,39 @@ def get_current_user(
         last_name=user.last_name,
     )
     return user
+
+
+class StreamAuth(NamedTuple):
+    """Identity for a long-lived streaming connection."""
+
+    user: UserInfo
+    expires_at: float | None
+    """Unix time the access token expires; the stream must end by then."""
+
+
+def get_stream_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)) -> StreamAuth:
+    """FastAPI dependency for long-lived streaming endpoints (Server-Sent Events).
+
+    Unlike `get_current_user` it takes no database session, so a stream that
+    stays open for minutes doesn't hold a pooled connection the whole time
+    (the user row is already kept in sync by every regular request). It also
+    returns the token's expiry so the stream can close when the token does;
+    the client then reconnects with a refreshed token.
+
+    Args:
+        credentials (HTTPAuthorizationCredentials): Bearer token from the
+            `Authorization` header.
+
+    Raises:
+        HTTPException 401: If the token is expired or invalid.
+
+    Returns:
+        StreamAuth: The authenticated user and the token's expiry time.
+    """
+    user = verify_token(credentials.credentials)
+    # Signature and expiry were just verified by verify_token; this only reads `exp`.
+    exp = jwt.decode(credentials.credentials, options={"verify_signature": False}).get("exp")
+    return StreamAuth(user=user, expires_at=float(exp) if exp is not None else None)
 
 
 def require_regular(user: UserInfo = Depends(get_current_user)) -> UserInfo:
