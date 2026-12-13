@@ -266,7 +266,8 @@ function LivePanel({ task }: { task: ActiveTask }) {
 }
 
 function ConfigPanel({ params: p }: { params: ExpParams }) {
-  const classes = Object.entries(p.class_mapping ?? {}).sort(([a], [b]) => Number(a) - Number(b)).map(([, v]) => v)
+  // class_mapping is {class name: index}; list names in index order.
+  const classes = Object.entries(p.class_mapping ?? {}).sort(([, a], [, b]) => a - b).map(([name]) => name)
   const device = p.device === 'gpu' ? `GPU ${p.gpu_index}` : p.device.toUpperCase()
 
   const groups: { title: string; icon: 'database' | 'layers' | 'sliders'; rows: [string, React.ReactNode][] }[] = [

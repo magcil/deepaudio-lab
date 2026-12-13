@@ -5,3 +5,11 @@ __pycache__/
 .python-version
 .env
 *.DS_Store
+# Local model checkpoints (hundreds of MB each). Never needed in the images:
+# the platform reads and writes checkpoints in object storage.
+*.pt
+*.pth
+*.ckpt
+# Tests and caches aren't needed at runtime.
+tests/
+.pytest_cache/

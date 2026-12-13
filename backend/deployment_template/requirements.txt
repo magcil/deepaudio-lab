@@ -1,6 +1,11 @@
-deepaudio-x>=0.4.3
-fastapi>=0.135.1
-python-dotenv>=1.0.1
-python-multipart>=0.0.20
-soundfile>=0.13.1
-uvicorn>=0.42.0
+# Pinned to the versions used by the DeepAudio Lab training worker so the
+# bundled model runs on the same code it was trained with.
+# torch / torchaudio / torchvision are installed by the Dockerfile (CPU builds).
+deepaudio-x==0.4.7
+librosa==0.11.0
+numpy==2.4.6
+soundfile==0.14.0
+fastapi==0.139.0
+uvicorn==0.51.0
+python-multipart==0.0.32
+python-dotenv==1.2.2

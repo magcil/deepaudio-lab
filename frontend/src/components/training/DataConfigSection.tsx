@@ -123,7 +123,7 @@ export default function DataConfigSection({ values, onChange, onDatasetChange, d
           </>
         )}
 
-        <Field label="Sampling rate (Hz)" htmlFor="samplingRate" error={fieldErrors.samplingRate} help="Rate of your audio files.">
+        <Field label="Sampling rate (Hz)" htmlFor="samplingRate" error={fieldErrors.samplingRate} help="All audio is resampled to this rate for training and inference.">
           <input
             id="samplingRate"
             name="samplingRate"

@@ -319,6 +319,13 @@ By default they use the database `deepaudio_test` (created automatically on the 
 
 Tests marked `xfail` document known bugs (for example, a training request without `segmentDuration` returning 500). They are strict: once the bug is fixed the test starts passing, which fails the run as a reminder to remove the marker.
 
+**Inference bundle smoke test** (needs Docker, about a minute): builds a real bundle with the platform's bundling code, follows the bundle's README (`docker build`, `docker run`) and checks the inference endpoint with mono, stereo, resampled and short audio, using a small untrained model so nothing is downloaded:
+
+```bash
+cd backend
+uv run python scripts/bundle_smoke_test.py
+```
+
 **Frontend tests** (Vitest + React Testing Library, files named `*.test.ts(x)` next to the code):
 
 ```bash
@@ -331,7 +338,7 @@ npm run test:watch  # watch mode
 
 | Workflow | Jobs |
 |---|---|
-| `backend.yml` | Ruff lint + format check; pytest with Postgres 16 and Redis 7 service containers; `docker compose config` validation of the local and production stacks |
+| `backend.yml` | Ruff lint + format check; pytest with Postgres 16 and Redis 7 service containers; inference bundle build + smoke test; `docker compose config` validation of the local and production stacks |
 | `frontend.yml` | ESLint; Vitest; type-check + production build |
 
 ---
@@ -402,14 +409,14 @@ Open the **Training** tab. The page is organized into three tables, filled top t
 - **Experiment Name** and optional **Description**
 - **Select Dataset:** choose from your uploaded datasets
 - **Training Set** / **Validation Set:** pick the sub-folders for each split. Leaving Validation as `None` auto-holds-out 20% of training data (80/20 split).
-- **Sampling Rate (Hz)** and **Segment Duration (s)**, e.g. 16000 Hz, 2-second segments
+- **Sampling Rate (Hz):** the rate the model operates at. All audio (in training, evaluation and the deployed bundle) is resampled to it and mixed down to mono, so your files can have any rate.
+- **Segment Duration (s):** clips are cut into segments of this length, e.g. 2-second segments
 
 **Model Settings**
 - **Backbone:** the pretrained feature extractor (see [Available Backbones](#available-backbones))
 - **Pooling Method:** `gap`, `simpool`, or `ep` (see [Pooling Methods](#pooling-methods))
 - **Pretrained:** start from pretrained weights (Yes) or from scratch (No)
 - **Freeze Backbone:** train only the head (Yes) or the whole model (No)
-- **Sampling Rate (Hz):** the rate the model itself operates at (audio is resampled if it differs from your data's rate)
 - **Checkpoint:** a name for the saved `.pt` model file
 
 **Hyperparameters**

@@ -31,7 +31,8 @@ export interface Loss {
 
 /** Hyperparameters and paths used for a training job. */
 export interface ExpParams {
-  class_mapping: Record<string, string>;
+  /** Class name -> integer label, e.g. { "blues": 0, "rock": 1 }. */
+  class_mapping: Record<string, number>;
   batch_size: number;
   num_workers: number;
   epochs: number;
@@ -57,7 +58,8 @@ export interface ExpParams {
 export interface EvaluationParams {
   path_to_test: string;
   path_to_checkpoint: string;
-  class_mapping: Record<string, string>;
+  /** Class name -> integer label, e.g. { "blues": 0, "rock": 1 }. */
+  class_mapping: Record<string, number>;
 }
 
 /** Full run record including params, losses, and classification report. */

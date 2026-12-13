@@ -90,6 +90,25 @@ jobs:
           path: backend/test-results.xml
           if-no-files-found: ignore
 
+  bundle:
+    name: Inference bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen --group dev
+
+      # Builds a real bundle, follows its README (docker build / run) and checks
+      # the inference endpoint with mono/stereo/resampled/short audio.
+      - name: Build and smoke-test the bundle image
+        run: uv run python scripts/bundle_smoke_test.py
+
   compose:
     name: Compose config
     runs-on: ubuntu-latest
