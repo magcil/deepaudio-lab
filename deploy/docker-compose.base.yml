@@ -11,6 +11,18 @@
 
 name: deepaudio
 
+# The ./backend Dockerfile builds two images:
+#   backend-lean — API, Beat, maintenance worker. No PyTorch/deepaudiox.
+#   worker       — training worker with the ML stack. CPU torch by default;
+#                  deploy/docker-compose.gpu.yml switches it to CUDA.
+# Services that share an image use the same build + image tag, so the second
+# build is a cache hit rather than a separate image.
+x-lean-build: &lean-build
+  context: ./backend
+  args:
+    ML_EXTRA: ""
+    RUNTIME_LIBS: ""
+
 services:
 
   # ── Infrastructure (always up) ────────────────────────────────────────────
@@ -68,8 +80,8 @@ services:
   # ── Application (gated behind the `app` profile) ──────────────────────────
 
   backend:
-    build:
-      context: ./backend
+    build: *lean-build
+    image: deepaudio/backend-lean:latest
     container_name: deepaudio-backend
     restart: unless-stopped
     profiles: [app]
@@ -94,6 +106,9 @@ services:
   worker:
     build:
       context: ./backend
+      args:
+        TORCH_VARIANT: cpu   # the GPU overlay sets cu126
+    image: deepaudio/worker:latest
     container_name: deepaudio-worker
     restart: unless-stopped
     profiles: [app]
@@ -119,13 +134,9 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
 
   # Celery Beat scheduler — fires the periodic reaper (does no work itself).
-  # Always built lean (no torch/deepaudiox).
   beat:
-    build:
-      context: ./backend
-      args:
-        ML_EXTRA: ""
-        RUNTIME_LIBS: ""
+    build: *lean-build
+    image: deepaudio/backend-lean:latest
     container_name: deepaudio-beat
     restart: unless-stopped
     profiles: [app]
@@ -142,13 +153,10 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
 
   # Maintenance worker — runs reaper tasks on a dedicated queue so they never
-  # wait behind a long training job on the solo GPU worker. Always built lean.
+  # wait behind a long training job on the solo GPU worker.
   maintenance-worker:
-    build:
-      context: ./backend
-      args:
-        ML_EXTRA: ""
-        RUNTIME_LIBS: ""
+    build: *lean-build
+    image: deepaudio/backend-lean:latest
     container_name: deepaudio-maintenance
     restart: unless-stopped
     profiles: [app]

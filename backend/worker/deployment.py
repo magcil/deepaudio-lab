@@ -5,6 +5,7 @@ from pathlib import Path
 import models  # noqa: F401 — registers all SQLAlchemy models in this process
 from db.session import SessionLocal
 from services.deployment_service import build_bundle
+from services.task_events import throttled_publisher
 from worker.app import celery_app
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -24,12 +25,15 @@ def run_deployment(self, run_id: int, user_id: str, name: str):
         name (str): User-provided bundle name.
     """
 
+    notify = throttled_publisher(user_id, run_id)
+
     def progress_callback(step: str, progress: int) -> None:
         self.update_state(state="PROGRESS", meta={"step": step, "progress": progress})
+        notify()
 
     db = SessionLocal()
     try:
-        self.update_state(state="PROGRESS", meta={"step": "Fetching parameters", "progress": 5})
+        progress_callback("Fetching parameters", 5)
         build_bundle(
             db=db,
             run_id=run_id,

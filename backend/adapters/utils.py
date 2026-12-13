@@ -1,10 +1,16 @@
+from __future__ import annotations
+
 import io
 import struct
-
-import librosa
-import numpy as np
+from typing import TYPE_CHECKING
 
 from storage.client import s3_client
+
+# librosa/numpy are imported inside load_audio_from_s3, the only function that
+# uses them: the API imports this module for the S3 listing helpers and has no
+# ML stack installed.
+if TYPE_CHECKING:
+    import numpy as np
 
 
 def get_class_mapping_from_s3_dataset(s3_prefix: str, split: str, bucket: str) -> dict[str, int]:
@@ -183,6 +189,8 @@ def load_audio_from_s3(
     Returns:
         1-D float32 numpy array of the waveform.
     """
+    import librosa
+
     if offset == 0.0 and duration is None:
         response = s3_client.get_object(Bucket=bucket, Key=key)
         y, _ = librosa.load(io.BytesIO(response["Body"].read()), sr=sample_rate, mono=True)

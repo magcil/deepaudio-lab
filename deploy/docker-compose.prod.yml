@@ -31,6 +31,15 @@ name: deepaudio-lab-prod
 # Required env vars: see deploy/env/prod.env.example. The SeaweedFS S3 identity
 # keys in deploy/seaweedfs/s3.json must match AWS_ACCESS_KEY_ID/SECRET there.
 
+# Two images from ./backend: a lean one (API, Beat, maintenance worker; no
+# PyTorch) and the training worker (CPU torch here; the GPU overlay switches it
+# to CUDA). Services sharing an image share the build + tag.
+x-lean-build: &lean-build
+  context: ./backend
+  args:
+    ML_EXTRA: ""
+    RUNTIME_LIBS: ""
+
 services:
 
   # ── Edge reverse proxy (only service with public ports) ───────────────────
@@ -93,8 +102,8 @@ services:
           cpus: "8"
 
   backend:
-    build:
-      context: ./backend
+    build: *lean-build
+    image: deepaudio/backend-lean:latest
     container_name: deepaudio-backend
     restart: unless-stopped
     expose:
@@ -153,6 +162,9 @@ services:
   worker:
     build:
       context: ./backend
+      args:
+        TORCH_VARIANT: cpu   # the GPU overlay sets cu126
+    image: deepaudio/worker:latest
     container_name: deepaudio-worker
     restart: unless-stopped
     command: celery -A worker.app.celery_app worker --loglevel=info --pool=solo --include=worker.training,worker.evaluation,worker.deployment
@@ -187,11 +199,8 @@ services:
           cpus: "8"
 
   beat:
-    build:
-      context: ./backend
-      args:
-        ML_EXTRA: ""
-        RUNTIME_LIBS: ""
+    build: *lean-build
+    image: deepaudio/backend-lean:latest
     container_name: deepaudio-beat
     restart: unless-stopped
     command: celery -A worker.app.celery_app beat --loglevel=info -s /tmp/celerybeat-schedule
@@ -214,11 +223,8 @@ services:
           cpus: "8"
 
   maintenance-worker:
-    build:
-      context: ./backend
-      args:
-        ML_EXTRA: ""
-        RUNTIME_LIBS: ""
+    build: *lean-build
+    image: deepaudio/backend-lean:latest
     container_name: deepaudio-maintenance
     restart: unless-stopped
     command: celery -A worker.app.celery_app worker --loglevel=info --pool=solo --queues=maintenance --include=worker.maintenance

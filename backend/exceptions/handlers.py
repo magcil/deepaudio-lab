@@ -18,6 +18,7 @@ from exceptions.exceptions import (
     UnauthorizedError,
     UnprocessableEntityError,
     UserJobLimitError,
+    WorkerUnavailableError,
 )
 
 
@@ -72,6 +73,10 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(SystemJobLimitError)
     async def system_job_limit(request: Request, exc: SystemJobLimitError):
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+    @app.exception_handler(WorkerUnavailableError)
+    async def worker_unavailable(request: Request, exc: WorkerUnavailableError):
         return JSONResponse(status_code=503, content={"detail": str(exc)})
 
     @app.exception_handler(InvalidStateError)

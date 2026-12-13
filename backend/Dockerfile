@@ -11,16 +11,27 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 COPY pyproject.toml uv.lock ./
 
-# ML_EXTRA controls whether the heavy ML stack (deepaudio-x → torch/CUDA/librosa)
-# is installed. Default builds the full image (API / training worker); the lean
-# maintenance worker and beat build with ML_EXTRA="".
+# ML_EXTRA controls whether the heavy ML stack (deepaudio-x → torch/librosa) is
+# installed. Only the training worker needs it; the API, maintenance worker and
+# beat build lean with ML_EXTRA="".
 ARG ML_EXTRA="--extra ml"
 
-# Export locked deps via uv then install with pip for reproducible builds.
+# Which torch build goes with the ML stack (ignored for lean builds):
+#   cpu    — CPU-only wheels (~200 MB of torch)
+#   cu126  — CUDA 12.6 wheels for NVIDIA GPUs (set by deploy/docker-compose.gpu.yml)
+# Must match an extra in pyproject.toml.
+ARG TORCH_VARIANT="cpu"
+
+# Export locked deps via uv then install with pip for reproducible builds. The
+# lock pins torch/torchvision/torchaudio to "+cpu" or "+cu126" wheels, but uv
+# export doesn't embed the index URL, so pip needs the matching PyTorch index
+# to locate them.
 RUN python -m venv /venv \
     && /venv/bin/pip install --no-cache-dir --upgrade pip \
-    && uv export --frozen --no-dev --no-hashes ${ML_EXTRA} -o /tmp/requirements.txt \
-    && /venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+    && uv export --frozen --no-dev --no-hashes ${ML_EXTRA} ${ML_EXTRA:+--extra ${TORCH_VARIANT}} \
+        -o /tmp/requirements.txt \
+    && /venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt \
+        --extra-index-url https://download.pytorch.org/whl/${TORCH_VARIANT}
 
 # ---- runtime ----
 FROM python:3.12-slim AS runtime

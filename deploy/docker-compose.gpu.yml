@@ -1,4 +1,4 @@
-# GPU overlay: gives NVIDIA GPU access to the services that need it. Requires
+# GPU overlay: gives the training worker an NVIDIA GPU. Requires
 # nvidia-container-toolkit on the host. Composes onto any environment:
 #   local:  make up-gpu
 #   prod:   make prod-gpu
@@ -6,23 +6,20 @@
 #   docker compose --project-directory . \
 #     -f deploy/docker-compose.base.yml -f deploy/docker-compose.local.yml \
 #     -f deploy/docker-compose.gpu.yml --env-file deploy/env/local.env --profile app up -d
+#
+# Only the worker touches the GPU. The API has no PyTorch: it shows the GPUs
+# the worker publishes to Redis (backend/worker/capabilities.py).
 
 services:
 
-  # GPU VISIBILITY only — /train/options & /evaluate/options report
-  # cuda_available via torch.cuda.is_available(). Training itself runs on the
-  # worker; the backend just needs to see the device to report it.
-  backend:
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
-
-  # The training worker — actually runs the model on the GPU.
   worker:
+    # Two things are needed for GPU training, and this overlay sets both:
+    #   1. torch built with CUDA inside the image (the default image has the
+    #      CPU-only build, which can't use a GPU even if one is attached);
+    #   2. the GPU device passed into the container.
+    build:
+      args:
+        TORCH_VARIANT: cu126
     deploy:
       resources:
         reservations:

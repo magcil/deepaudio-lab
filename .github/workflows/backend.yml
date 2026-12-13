@@ -1,0 +1,127 @@
+name: Backend
+
+on:
+  push:
+    branches: [main, aiodp]
+  pull_request:
+    branches: [main, aiodp]
+  workflow_dispatch:
+
+# A newer push to the same branch/PR cancels the run still in progress.
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      # Lean install: the API, its tests and the linters never need PyTorch.
+      - name: Install dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Ruff (lint)
+        run: uv run ruff check --output-format=github .
+
+      - name: Ruff (format)
+        run: uv run ruff format --check .
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: deepaudio
+          POSTGRES_PASSWORD: deepaudio
+          POSTGRES_DB: deepaudio_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U deepaudio -d deepaudio_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://deepaudio:deepaudio@localhost:5432/deepaudio_test
+      TEST_REDIS_URL: redis://localhost:6379/15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Run tests
+        run: uv run pytest --junitxml=test-results.xml
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: backend/test-results.xml
+          if-no-files-found: ignore
+
+  bundle:
+    name: Inference bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen --group dev
+
+      # Builds a real bundle, follows its README (docker build / run) and checks
+      # the inference endpoint with mono/stereo/resampled/short audio.
+      - name: Build and smoke-test the bundle image
+        run: uv run python scripts/bundle_smoke_test.py
+
+  compose:
+    name: Compose config
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate local stack
+        run: make config-local > /dev/null
+
+      - name: Validate production stack (from the example env)
+        run: |
+          cp deploy/env/prod.env.example deploy/env/prod.env
+          make config-prod > /dev/null

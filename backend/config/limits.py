@@ -16,6 +16,9 @@ USER_SPACE_LIMIT = int(os.getenv("USER_SPACE_LIMIT", "10737418240"))
 # System-wide total storage cap across all users in bytes (default 100 GB)
 TOTAL_STORAGE_LIMIT = int(os.getenv("TOTAL_STORAGE_LIMIT", "107374182400"))
 
+# Maximum number of files in one dataset upload (one presigned URL is issued per file)
+MAX_DATASET_FILES = int(os.getenv("MAX_DATASET_FILES", "100000"))
+
 # Training hyperparameter ceilings
 MAX_SEGMENT_DURATION = float(os.getenv("MAX_SEGMENT_DURATION", "10.0"))  # seconds
 MAX_EPOCHS = int(os.getenv("MAX_EPOCHS", "100"))

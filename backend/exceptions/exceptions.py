@@ -255,3 +255,20 @@ class SystemJobLimitError(AppError):
         super().__init__(
             f"The system is at capacity for {job_type} jobs ({active}/{limit} in progress). Please try again shortly."
         )
+
+
+class WorkerUnavailableError(AppError):
+    """Raised when no training worker has reported in recently.
+
+    The API has no PyTorch, so it learns which devices and model options exist
+    from the training worker (see services/worker_capabilities.py). If no
+    worker has published them within the TTL, there is nothing to report.
+
+    Maps to HTTP 503 Service Unavailable.
+    """
+
+    def __init__(self):
+        super().__init__(
+            "No training worker is online, so the available models and devices are unknown. "
+            "Please try again shortly or contact the administrator."
+        )

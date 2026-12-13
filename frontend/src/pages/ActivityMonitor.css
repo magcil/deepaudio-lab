@@ -1,0 +1,195 @@
+.live-updated {
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+/* ── Job cards ── */
+.job-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: 14px;
+}
+
+.job-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  animation: job-in 0.25s ease-out;
+}
+
+.job-card--failed { border-color: rgba(234, 111, 111, 0.28); }
+
+@keyframes job-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.job-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.job-kind {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.job-kind--train { background: var(--info-soft); color: var(--info); }
+.job-kind--evaluation { background: var(--violet-soft); color: var(--violet); }
+.job-kind--deployment { background: var(--accent-soft); color: var(--accent-strong); }
+
+.job-card__title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.job-card__name {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-card__name:hover { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 3px; }
+
+.job-card__meta { font-size: 12.5px; color: var(--text-faint); }
+
+.job-card__error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(234, 111, 111, 0.07);
+  border: 1px solid rgba(234, 111, 111, 0.18);
+  color: #f0b3b3;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 140px;
+  overflow: auto;
+}
+
+/* ── Metrics ── */
+.metric-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.metric {
+  padding: 10px 12px;
+  background: var(--surface);
+  min-width: 0;
+}
+
+.metric dt {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  margin-bottom: 3px;
+}
+
+.metric dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.metric__flag {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.patience-meter {
+  position: relative;
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.patience-meter span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--text-faint);
+  border-radius: inherit;
+  transition: width 0.4s ease;
+}
+
+.patience-meter span.is-high { background: var(--warn); }
+
+/* ── Finished list ── */
+.finished-list { overflow: hidden; }
+
+.finished-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  animation: job-in 0.25s ease-out;
+}
+
+.finished-row:last-child { border-bottom: none; }
+
+.finished-row__icon { color: var(--ok); display: inline-flex; }
+
+.finished-row__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.finished-row__name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.finished-row__meta { font-size: 12.5px; color: var(--text-faint); }
+
+@media (max-width: 560px) {
+  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .live-updated { display: none; }
+}

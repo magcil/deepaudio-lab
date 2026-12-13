@@ -8,16 +8,11 @@ the concurrency caps without anyone marking it failed. This is multi-worker safe
 (liveness is per-job, not per-worker-restart) and needs no DB schema change.
 """
 
-import os
 import threading
-from contextlib import contextmanager
-
-import redis
+from contextlib import contextmanager, suppress
 
 from config.limits import HEARTBEAT_INTERVAL_SECONDS, JOB_HEARTBEAT_TTL_SECONDS
-
-_REDIS_URL = os.getenv("REDIS_URL") or os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
-_redis = redis.Redis.from_url(_REDIS_URL)
+from services.redis_client import redis_client as _redis
 
 _KEY_PREFIX = "hb:"
 
@@ -47,7 +42,7 @@ def alive_run_ids(run_ids: list[int]) -> set[int]:
     for rid in run_ids:
         pipe.exists(_key(rid))
     results = pipe.execute()
-    return {rid for rid, exists in zip(run_ids, results) if exists}
+    return {rid for rid, exists in zip(run_ids, results, strict=True) if exists}
 
 
 def count_alive(run_ids: list[int]) -> int:
@@ -71,10 +66,9 @@ def heartbeat(run_id: int):
 
     def _loop():
         while not stop.is_set():
-            try:
+            # A transient Redis hiccup shouldn't crash the job.
+            with suppress(Exception):
                 beat(run_id)
-            except Exception:
-                pass  # a transient Redis hiccup shouldn't crash the job
             stop.wait(HEARTBEAT_INTERVAL_SECONDS)
 
     beat(run_id)
@@ -85,7 +79,5 @@ def heartbeat(run_id: int):
     finally:
         stop.set()
         thread.join(timeout=5)
-        try:
+        with suppress(Exception):
             clear(run_id)
-        except Exception:
-            pass

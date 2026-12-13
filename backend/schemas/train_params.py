@@ -1,11 +1,8 @@
 # schemas/train_params.py
-from deepaudiox.schemas.types import BackboneName, DeviceName, PoolingName
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
-VALID_BACKBONES: frozenset[str] = frozenset(BackboneName.__args__)
-VALID_POOLINGS: frozenset[str] = frozenset(PoolingName.__args__)
-VALID_DEVICES: frozenset[str] = frozenset(DeviceName.__args__)
+from services.worker_capabilities import check_choice
 
 
 class TrainParams(BaseModel):
@@ -24,13 +21,13 @@ class TrainParams(BaseModel):
         segment_duration (float | None): Duration in seconds for audio
             segmentation. If ``None``, full-length clips are used.
         backbone (str): Name of the backbone architecture to use.
-            Must be one of the supported values in ``VALID_BACKBONES``.
+            Must be offered by the training worker.
         pretrained (bool): Whether to initialize the backbone with
             pretrained weights.
         freeze_backbone (bool): Whether to freeze backbone weights
             during training.
         pooling (str): Pooling strategy applied on top of the backbone.
-            Must be one of ``VALID_POOLINGS``. Defaults to ``"gap"``.
+            Must be offered by the training worker. Defaults to ``"gap"``.
         checkpoint (str | None): Optional path to a checkpoint to resume
             training from.
         epochs (int): Number of training epochs. Must be positive.
@@ -44,7 +41,7 @@ class TrainParams(BaseModel):
         gpu_index (int | None): Index of the GPU device to use.
             ``None`` defaults to 0.
         device (str): Compute device to use (e.g. ``"cpu"``, ``"cuda"``).
-            Must be one of ``VALID_DEVICES``.
+            Must be offered by the training worker.
         class_mapping (str): Path to a JSON file defining the mapping
             between class labels and indices.
         experiment_name (str): Unique name for the training run.
@@ -108,8 +105,8 @@ class TrainParams(BaseModel):
     def validate_device(cls, v: str) -> str:
         """Validate that the device is supported.
 
-        Ensures the provided device is one of the allowed values defined
-        in :data:`VALID_DEVICES`.
+        Ensures the provided device is one the training worker supports
+        (see :mod:`services.worker_capabilities`).
 
         Args:
             v (str): Normalized device string.
@@ -120,9 +117,7 @@ class TrainParams(BaseModel):
         Returns:
             str: The validated device string.
         """
-        if v not in VALID_DEVICES:
-            raise ValueError(f"Invalid device '{v}'. Must be one of: {sorted(VALID_DEVICES)}")
-        return v
+        return check_choice(v, "devices", "device")
 
     @model_validator(mode="after")
     def clear_gpu_index_for_non_cuda(self) -> "TrainParams":
@@ -139,14 +134,12 @@ class TrainParams(BaseModel):
             v (str): Backbone name.
 
         Raises:
-            ValueError: If the backbone is not in ``VALID_BACKBONES``.
+            ValueError: If the backbone is not offered by the training worker.
 
         Returns:
             str: The validated backbone name.
         """
-        if v not in VALID_BACKBONES:
-            raise ValueError(f"Invalid backbone '{v}'. Must be one of: {sorted(VALID_BACKBONES)}")
-        return v
+        return check_choice(v, "backbones", "backbone")
 
     @field_validator("pooling")
     @classmethod
@@ -157,14 +150,12 @@ class TrainParams(BaseModel):
             v (str): Pooling method name.
 
         Raises:
-            ValueError: If the pooling method is not in ``VALID_POOLINGS``.
+            ValueError: If the pooling method is not offered by the training worker.
 
         Returns:
             str: The validated pooling method.
         """
-        if v not in VALID_POOLINGS:
-            raise ValueError(f"Invalid pooling '{v}'. Must be one of: {sorted(VALID_POOLINGS)}")
-        return v
+        return check_choice(v, "pooling_methods", "pooling")
 
 
 class TrainingOptionsResponse(BaseModel):

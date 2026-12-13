@@ -1,3 +1,4 @@
+import contextlib
 import multiprocessing
 import os
 
@@ -13,11 +14,9 @@ from config.limits import REAPER_INTERVAL_SECONDS
 # container. "spawn" starts each worker as a fresh interpreter (the macOS
 # default), so they don't inherit parent memory. Must run before any worker is
 # created. force=True is safe if the method was already set to the same value.
-try:
+# RuntimeError: start method already set in this interpreter; nothing to do.
+with contextlib.suppress(RuntimeError):
     multiprocessing.set_start_method("spawn", force=True)
-except RuntimeError:
-    # Start method already set in this interpreter; nothing to do.
-    pass
 
 _broker = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
 
@@ -33,6 +32,8 @@ celery_app = Celery(
     # The API enqueues tasks by importing the functions directly, so dispatch is
     # unaffected by this.
 )
+
+import worker.signals  # noqa: E402, F401 — pushes task start/finish events to SSE subscribers
 
 celery_app.conf.update(
     task_track_started=True,

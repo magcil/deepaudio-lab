@@ -8,6 +8,7 @@ from models.classification_report import ClassificationReport
 from repositories import classification_report_repository
 from services.evaluation_service import EvaluationService
 from services.heartbeat import heartbeat
+from services.task_events import throttled_publisher
 from worker.app import celery_app
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -15,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 @celery_app.task(bind=True)
 def run_evaluation(self, run_id: int, exp_params: dict, user_id: str):
+    notify = throttled_publisher(user_id, run_id)
+
     def progress_callback(current_batch, total_batches, elapsed, eta):
         self.update_state(
             state="PROGRESS",
@@ -26,6 +29,7 @@ def run_evaluation(self, run_id: int, exp_params: dict, user_id: str):
                 "eta_seconds": int(eta),
             },
         )
+        notify()
 
     service = EvaluationService()
     # Emit a liveness heartbeat for the duration of the evaluation so concurrency

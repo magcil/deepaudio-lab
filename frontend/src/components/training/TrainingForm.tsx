@@ -4,7 +4,12 @@ import ModelSettingsSection from './ModelSettingsSection'
 import HyperparametersSection from './HyperparametersSection'
 import { startTraining, getTrainingOptions, getTrainingLimits, type TrainingOptions, type TrainingLimits } from '../../services/trainingService'
 import { getDatasets, type Dataset } from '../../services/datasetService'
-import { ApiError } from '../../api/client'
+import { ApiError, errorDetail } from '../../api/client'
+import { backboneLabel, poolingLabel } from '../../utils/models'
+import type { Navigate } from '../../types/navigation'
+import Icon from '../ui/Icon'
+import { Alert } from '../ui/ui'
+import WorkerCard from '../WorkerCard'
 import './TrainingForm.css'
 
 export interface TrainingFormData {
@@ -41,7 +46,8 @@ const INITIAL_FORM: TrainingFormData = {
   samplingRate: '',
   segmentDuration: '',
   backbone: 'beats',
-  poolingMethod: '',
+  // The backend's default; keeps what the select shows in sync with what is sent.
+  poolingMethod: 'gap',
   pretrained: true,
   freezeBackbone: false,
   checkpoint: '',
@@ -54,27 +60,33 @@ const INITIAL_FORM: TrainingFormData = {
   gpuIndex: '',
 }
 
+interface Props {
+  onNavigate: Navigate
+  onJobStarted?: () => void
+}
 
-export default function TrainingForm() {
-  const [options, setOptions] = useState<TrainingOptions>({ backbones: [], poolingMethods: [], gpuIndexes: [], cudaAvailable: false, mpsAvailable: false })
+export default function TrainingForm({ onNavigate, onJobStarted }: Props) {
+  const [options, setOptions] = useState<TrainingOptions | null>(null)
   const [limits, setLimits] = useState<TrainingLimits | null>(null)
   const [datasets, setDatasets] = useState<Dataset[]>([])
-  const [started, setStarted] = useState(false)
+  const [startedName, setStartedName] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  // Set when the options can't be loaded, e.g. 503 because no training worker is online.
+  const [optionsError, setOptionsError] = useState<string | null>(null)
+  const [form, setForm] = useState<TrainingFormData>(INITIAL_FORM)
 
   useEffect(() => {
     getTrainingOptions()
-      .then(data => {
-        console.log('Training options:', data)
-        setOptions(data)
+      .then(setOptions)
+      .catch(err => {
+        console.error(err)
+        setOptionsError(errorDetail(err, 'Could not load the available models and devices.'))
       })
-      .catch(console.error)
     getTrainingLimits().then(setLimits).catch(console.error)
     getDatasets().then(setDatasets).catch(console.error)
   }, [])
-
-  const [form, setForm] = useState<TrainingFormData>(INITIAL_FORM)
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
     const { name, value } = e.target
@@ -87,8 +99,8 @@ export default function TrainingForm() {
     })
   }
 
-  function handleToggle(name: keyof TrainingFormData) {
-    setForm(prev => ({ ...prev, [name]: !prev[name] }))
+  function handleToggle(name: keyof TrainingFormData, value: boolean) {
+    setForm(prev => ({ ...prev, [name]: value }))
   }
 
   function handleDeviceChange(device: 'cpu' | 'gpu' | 'mps') {
@@ -123,6 +135,8 @@ export default function TrainingForm() {
     if (Object.keys(clientErrors).length > 0) {
       setFieldErrors(clientErrors)
       setSubmitError(null)
+      // Bring the first invalid field into view.
+      formEl.querySelector<HTMLElement>(':invalid')?.focus()
       return
     }
 
@@ -150,24 +164,19 @@ export default function TrainingForm() {
 
     setSubmitError(null)
     setFieldErrors({})
+    setStartedName(null)
+    setSubmitting(true)
     try {
-      const { task_id } = await startTraining(payload)
-      console.log('Training started, task_id:', task_id)
+      await startTraining(payload)
+      setStartedName(form.experimentName)
       setForm(INITIAL_FORM)
-      setStarted(true)
-      setTimeout(() => setStarted(false), 8000)
+      onJobStarted?.()
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 429 || err.status === 503) {
-          setSubmitError(err.message)
+          setSubmitError(errorDetail(err, 'Could not start training. Please try again.'))
         } else if (err.status === 409) {
-          try {
-            const body = JSON.parse(err.message)
-            const msg = typeof body?.detail === 'string' ? body.detail : 'An experiment with this name already exists.'
-            setFieldErrors({ experimentName: msg })
-          } catch {
-            setFieldErrors({ experimentName: 'An experiment with this name already exists.' })
-          }
+          setFieldErrors({ experimentName: errorDetail(err, 'An experiment with this name already exists.') })
         } else if (err.status === 422) {
           try {
             const body = JSON.parse(err.message)
@@ -190,20 +199,59 @@ export default function TrainingForm() {
       } else {
         setSubmitError('Could not start training. Please try again.')
       }
+    } finally {
+      setSubmitting(false)
     }
   }
 
-  return (
-    <form className="training-form" onSubmit={handleSubmit} noValidate>
-      <DataConfigSection values={form} onChange={handleChange} onDatasetChange={handleDatasetChange} datasets={datasets} limits={limits} fieldErrors={fieldErrors} />
-      <ModelSettingsSection values={form} onChange={handleChange} onToggle={handleToggle} backbones={options.backbones} poolingMethods={options.poolingMethods} fieldErrors={fieldErrors} />
-      <HyperparametersSection values={form} onChange={handleChange} onDeviceChange={handleDeviceChange} gpuIndexes={options.gpuIndexes} cudaAvailable={options.cudaAvailable} mpsAvailable={options.mpsAvailable} limits={limits} fieldErrors={fieldErrors} />
+  const dataset = datasets.find(d => d.id === form.datasetId)
+  const errorCount = Object.keys(fieldErrors).length
 
-      <div className="form-actions">
-        <button type="submit" className="btn-primary">Start Training</button>
-        {started && <p className="training-started-msg">Training has started</p>}
-        {submitError && <p className="training-error-msg">{submitError}</p>}
+  return (
+    <form className="train-layout" onSubmit={handleSubmit} noValidate>
+      <div className="train-layout__main">
+        {optionsError && <Alert tone="warn" title="Training worker unavailable">{optionsError}</Alert>}
+        <DataConfigSection values={form} onChange={handleChange} onDatasetChange={handleDatasetChange} datasets={datasets} limits={limits} fieldErrors={fieldErrors} onNavigate={onNavigate} />
+        <ModelSettingsSection values={form} onChange={handleChange} onToggle={handleToggle} backbones={options?.backbones ?? []} poolingMethods={options?.poolingMethods ?? []} fieldErrors={fieldErrors} />
+        <HyperparametersSection values={form} onChange={handleChange} onDeviceChange={handleDeviceChange} gpuIndexes={options?.gpuIndexes ?? []} cudaAvailable={options?.cudaAvailable ?? false} mpsAvailable={options?.mpsAvailable ?? false} limits={limits} fieldErrors={fieldErrors} />
       </div>
+
+      <aside className="train-layout__aside">
+        <div className="card card--pad summary-card">
+          <p className="card__title">Run summary</p>
+          <dl className="summary-list">
+            <div><dt>Experiment</dt><dd>{form.experimentName || <span className="faint">Unnamed</span>}</dd></div>
+            <div><dt>Dataset</dt><dd>{dataset?.name ?? <span className="faint">Not selected</span>}</dd></div>
+            <div><dt>Model</dt><dd>{backboneLabel(form.backbone)} · {poolingLabel(form.poolingMethod)}</dd></div>
+            <div><dt>Weights</dt><dd>{form.pretrained ? 'Pretrained' : 'From scratch'}{form.freezeBackbone ? ', frozen' : ''}</dd></div>
+            <div><dt>Device</dt><dd>{form.device === 'gpu' ? `GPU${form.gpuIndex !== '' ? ` ${form.gpuIndex}` : ''}` : form.device.toUpperCase()}</dd></div>
+          </dl>
+
+          <button type="submit" className="btn btn--primary btn--lg summary-card__submit" disabled={submitting}>
+            {submitting ? 'Starting…' : <><Icon name="play" size={14} /> Start training</>}
+          </button>
+
+          {errorCount > 0 && !submitError && (
+            <p className="field__error">Fix {errorCount} highlighted field{errorCount > 1 ? 's' : ''} to continue.</p>
+          )}
+          {submitError && <Alert tone="err">{submitError}</Alert>}
+          {startedName && (
+            <Alert tone="ok" title={`“${startedName}” is training`} onDismiss={() => setStartedName(null)}>
+              <button type="button" className="link-btn" onClick={() => onNavigate('activity-monitor')}>
+                Follow it in the Activity Monitor
+              </button>
+            </Alert>
+          )}
+        </div>
+
+        <WorkerCard
+          loaded={options !== null || optionsError !== null}
+          online={options !== null}
+          cudaAvailable={options?.cudaAvailable ?? false}
+          gpuCount={options?.gpuIndexes.length ?? 0}
+          mpsAvailable={options?.mpsAvailable ?? false}
+        />
+      </aside>
     </form>
   )
 }

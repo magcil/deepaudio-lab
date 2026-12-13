@@ -1,5 +1,8 @@
 # DeepAudioLab
 
+[![Backend](https://github.com/magcil/deepaudio-lab/actions/workflows/backend.yml/badge.svg)](https://github.com/magcil/deepaudio-lab/actions/workflows/backend.yml)
+[![Frontend](https://github.com/magcil/deepaudio-lab/actions/workflows/frontend.yml/badge.svg)](https://github.com/magcil/deepaudio-lab/actions/workflows/frontend.yml)
+
 <p align="left">
   <img src="DeepAudioLab-logo.png" style="width: 60%" alt="DeepAudioLab logo">
 </p>
@@ -163,7 +166,9 @@ cp deploy/env/prod.env.example deploy/env/prod.env   # then edit; never commit i
 | `make prod` / `make prod-gpu` | Production (standalone), optionally with GPU |
 | `make config-local` / `make config-prod` | Print the merged, resolved config (validation) |
 
-GPU targets require `nvidia-container-toolkit` on the host.
+GPU targets require `nvidia-container-toolkit` on the host and an NVIDIA driver >= 525.
+
+**Images:** `./backend` is built into two images. `deepaudio/backend-lean` (API, Beat, maintenance worker) has no PyTorch. `deepaudio/worker` (training worker) has the ML stack: CPU-only PyTorch by default, CUDA 12.6 PyTorch when the GPU overlay is used (it sets the `TORCH_VARIANT=cu126` build arg). Only the worker gets the GPU. The API has no PyTorch, so the GPUs, backbones and pooling methods shown in the UI are published by the worker to Redis; if no training worker is running, the training and evaluation forms say so.
 
 <details><summary>Equivalent raw <code>docker compose</code> commands</summary>
 
@@ -205,6 +210,7 @@ Concurrency caps reject new jobs (HTTP 429/503) when a user or the system is at 
 | Variable | Purpose | Default |
 |---|---|---|
 | `MAX_USER_TRAININGS` / `MAX_SYSTEM_TRAININGS` | training caps (user / system) | 1 / 4 |
+| `MAX_DATASET_FILES` | max files in one dataset upload | 100000 |
 | `MAX_USER_EVALUATIONS` / `MAX_SYSTEM_EVALUATIONS` | evaluation caps | 2 / 4 |
 | `MAX_USER_JOBS` / `MAX_SYSTEM_JOBS` | overall in-flight caps | 2 / 4 |
 | `HEARTBEAT_INTERVAL_SECONDS` / `JOB_HEARTBEAT_TTL_SECONDS` | job liveness heartbeat | 30 / 180 |
@@ -258,14 +264,14 @@ The backend only verifies JWTs against the realm's public JWKS, so it needs no K
 
 The training limits, concurrency caps, heartbeat, and reaper settings all have sensible defaults (see [Maintenance Services & Concurrency Caps](#maintenance-services--concurrency-caps)), so you only need to add them to `backend/.env` if you want to override them.
 
-**Backend dependencies:** the heavy ML stack (`deepaudio-x` → PyTorch/CUDA) is an optional `ml` extra, so the API and training worker need it installed explicitly:
+**Backend dependencies:** the heavy ML stack (`deepaudio-x` → PyTorch) is an optional `ml` extra, paired with exactly one PyTorch build extra: `cpu` (also used on Apple Silicon, where it supports MPS) or `cu126` (Linux with an NVIDIA GPU). Only the training worker needs it, but on your machine the API and worker share one environment:
 
 ```bash
 cd backend
-uv sync --extra ml
+uv sync --extra ml --extra cpu      # or: --extra ml --extra cu126 on a Linux GPU machine
 ```
 
-> Only running the maintenance worker/reaper? Plain `uv sync` (without `--extra ml`) is enough, it has no PyTorch dependency.
+> Only running the API or the maintenance worker/reaper? Plain `uv sync` (no extras) is enough; neither imports PyTorch. The API reads the available GPUs and models from the training worker through Redis, so start the worker too or the training/evaluation forms will report that no worker is online.
 
 **Frontend dependencies:**
 
@@ -320,6 +326,56 @@ uv run celery -A worker.app.celery_app worker --loglevel=info --pool=solo \
 ```
 
 See [Maintenance Services & Concurrency Caps](#maintenance-services--concurrency-caps) for the env variables that control it.
+
+### Development & Testing
+
+Install backend dev dependencies (includes `pytest`, `ruff`, and type stubs) alongside the ML extras:
+
+```bash
+cd backend
+uv sync --extra ml --extra cpu --group dev
+```
+
+Lint:
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+```
+
+**Backend tests** (`backend/tests/`, pytest) run against real PostgreSQL and Redis; storage, Celery dispatch and Keycloak are replaced at their boundaries, and tokens are real signed JWTs from a throwaway key. They don't need the ML extras. With the local infra running (`make infra`):
+
+```bash
+cd backend
+uv sync --group dev
+uv run pytest
+```
+
+By default they use the database `deepaudio_test` (created automatically on the local Postgres) and Redis DB 15, and refuse to run against a database whose name doesn't end in `_test` or against Redis DB 0, so they never touch your dev data. Override with `TEST_DATABASE_URL` / `TEST_REDIS_URL`.
+
+A test can be marked `xfail` to document a known bug that isn't fixed yet. Such markers are strict: once the bug is fixed the test starts passing, which fails the run as a reminder to remove the marker.
+
+**Inference bundle smoke test** (needs Docker, about a minute): builds a real bundle with the platform's bundling code, follows the bundle's README (`docker build`, `docker run`) and checks the inference endpoint with mono, stereo, resampled and short audio, using a small untrained model so nothing is downloaded:
+
+```bash
+cd backend
+uv run python scripts/bundle_smoke_test.py
+```
+
+**Frontend tests** (Vitest + React Testing Library, files named `*.test.ts(x)` next to the code):
+
+```bash
+cd frontend
+npm test            # single run
+npm run test:watch  # watch mode
+```
+
+**CI** (`.github/workflows/`) runs on every push and pull request to `main` and `aiodp`:
+
+| Workflow | Jobs |
+|---|---|
+| `backend.yml` | Ruff lint + format check; pytest with Postgres 16 and Redis 7 service containers; inference bundle build + smoke test; `docker compose config` validation of the local and production stacks |
+| `frontend.yml` | ESLint; Vitest; type-check + production build |
 
 ---
 
@@ -391,14 +447,14 @@ Open the **Training** tab. The page is organized into three tables, filled top t
 - **Experiment Name** and optional **Description**
 - **Select Dataset:** choose from your uploaded datasets
 - **Training Set** / **Validation Set:** pick the sub-folders for each split. Leaving Validation as `None` auto-holds-out 20% of training data (80/20 split).
-- **Sampling Rate (Hz)** and **Segment Duration (s)**, e.g. 16000 Hz, 2-second segments
+- **Sampling Rate (Hz):** the rate the model operates at. All audio (in training, evaluation and the deployed bundle) is resampled to it and mixed down to mono, so your files can have any rate.
+- **Segment Duration (s):** clips are cut into segments of this length, e.g. 2-second segments
 
 **Model Settings**
 - **Backbone:** the pretrained feature extractor (see [Available Backbones](docs/DeepAudioLab-user-manual.md#available-backbones))
 - **Pooling Method:** `gap`, `simpool`, or `ep` (see [Pooling Methods](docs/DeepAudioLab-user-manual.md#pooling-methods))
 - **Pretrained:** start from pretrained weights (Yes) or from scratch (No)
 - **Freeze Backbone:** train only the head (Yes) or the whole model (No)
-- **Sampling Rate (Hz):** the rate the model itself operates at (audio is resampled if it differs from your data's rate)
 - **Checkpoint:** a name for the saved `.pt` model file
 
 **Hyperparameters**
@@ -415,7 +471,7 @@ Two complementary views:
 - **Homepage experiment cards:** each card shows the run's name, description, and status (e.g. `TRAINING`). Click a card to open its **detail page**, which shows live train/validation loss curves (hover for exact values) and the full run configuration in a structured view.
 - **Activity Monitor:** a live table of all running jobs (training, evaluation, deployment), each row showing status, start time, experiment name, job type, a progress bar, current/best validation loss, patience counter, elapsed time, and ETA.
 
-> The Activity Monitor does not auto-refresh. Press **Refresh** to pull the latest state. Completed jobs disappear from this view; check the experiment's Homepage card for final results.
+> The Activity Monitor updates live: the server pushes changes the moment a job is queued, starts, reports progress or finishes (the badge in the top-right shows **Live · streaming**). If the live connection is unavailable it falls back to checking every few seconds (**Polling**) and keeps retrying. Use **Pause** to freeze the view. Jobs that complete while the page is open move to **Finished this session**, with a link to the results.
 
 ### 5. Evaluate a Model
 

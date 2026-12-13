@@ -1,9 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import '@fontsource-variable/inter'
+import '@fontsource-variable/jetbrains-mono'
 import './index.css'
 import App from './App.tsx'
-import 'bootstrap/dist/css/bootstrap.min.css'
-import 'bootstrap/dist/js/bootstrap.bundle.min.js'
 import keycloak from './auth/keycloak'
 
 keycloak
@@ -22,5 +22,5 @@ keycloak
   .catch((err) => {
     console.error('Keycloak init failed:', err)
     document.getElementById('root')!.innerHTML =
-      '<div style="color:white;padding:2rem">Authentication service unavailable. Is Keycloak running?</div>'
+      '<div class="boot-error"><h1>Authentication service unavailable</h1><p>Could not reach Keycloak. Check that it is running and try again.</p></div>'
   })
