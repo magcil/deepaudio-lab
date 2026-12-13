@@ -75,6 +75,15 @@ def test_deployment_tasks_are_listed_regardless_of_run_age(client, factory):
     assert (task["task_type"], task["info"]["step"]) == ("deployment", "Packaging")
 
 
+def test_finished_bundles_are_not_listed_after_their_task_result_expires(client, factory):
+    # Celery drops results after 24 h and then reports the task as PENDING, so
+    # the bundle in storage (not the task state) must decide that it is done.
+    factory.run("alice", name="built", deploy_task_id="t-expired", deploy_artifact_key="run_1/x/bundle.zip")
+    factory.run("alice", name="queued", deploy_task_id="t-queued")
+
+    assert [(t["experiment_name"], t["state"]) for t in list_tasks(client)] == [("queued", "PENDING")]
+
+
 # ── Live stream ────────────────────────────────────────────────────────────────
 
 
