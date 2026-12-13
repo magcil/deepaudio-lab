@@ -326,10 +326,12 @@ def update_deploy_task_id(db: Session, run_id: int, deploy_task_id: str) -> None
 
 
 def get_with_deploy_task_ids(db: Session, owner_id: str | None = None) -> list[Run]:
-    """Retrieve all runs that have an active deployment task ID, with no time window.
+    """Retrieve all runs whose deployment bundle is not built yet, with no time window.
 
     Used by the activity monitor to show deployment progress regardless of
-    when the run was originally created.
+    when the run was originally created. Runs that already have a bundle are
+    left out: Celery drops task results after 24 hours and then reports the
+    task as PENDING, so a finished bundle would show up as queued forever.
 
     Args:
         db (Session): Active SQLAlchemy session.
@@ -339,10 +341,10 @@ def get_with_deploy_task_ids(db: Session, owner_id: str | None = None) -> list[R
         RepositoryError: SQLAlchemy error while querying.
 
     Returns:
-        list[Run]: Runs with a deploy_task_id set, newest first.
+        list[Run]: Runs with a deploy_task_id but no deploy_artifact_key, newest first.
     """
     try:
-        query = db.query(Run).filter(Run.deploy_task_id.isnot(None))
+        query = db.query(Run).filter(Run.deploy_task_id.isnot(None), Run.deploy_artifact_key.is_(None))
         if owner_id is not None:
             query = query.filter(Run.created_by == owner_id)
         return query.order_by(Run.created_at.desc()).all()

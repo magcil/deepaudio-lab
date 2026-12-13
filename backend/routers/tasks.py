@@ -180,8 +180,8 @@ def _collect_tasks(db: Session, user: UserInfo) -> list[ActiveTask]:
         if entry:
             result.append(entry)
 
-    # Deployment tasks — no time window; deployments can be triggered on runs
-    # created days or weeks ago.
+    # Deployment tasks whose bundle isn't built yet — no time window; deployments
+    # can be triggered on runs created days or weeks ago.
     seen_run_ids = {e.run_id for e in result}
     for run in run_repository.get_with_deploy_task_ids(db, owner_id=owner_id):
         entry = _make_task_entry(run.deploy_task_id, run, "deployment")
