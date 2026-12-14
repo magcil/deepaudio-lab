@@ -46,7 +46,31 @@ def test_garbage_token_is_rejected(client):
     assert client.get("/runs/", headers={"Authorization": "Bearer not-a-jwt"}).status_code == 401
 
 
-def test_training_requires_regular_role(client):
-    response = client.post("/train/", json={}, headers=auth_header("admin-only", roles=("admin",)))
+# ── Shared realm: other applications' tokens and roles don't count here ───────
 
-    assert response.status_code == 403
+
+def test_token_from_another_issuer_is_rejected(client):
+    headers = auth_header("alice", iss="http://public.keycloak.test/realms/other")
+
+    assert client.get("/runs/", headers=headers).status_code == 401
+
+
+def test_token_issued_to_another_client_is_rejected(client, db):
+    assert client.get("/runs/", headers=auth_header("alice", azp="museek-frontend")).status_code == 401
+    assert db.get(User, "alice") is None
+
+
+def test_stream_rejects_token_issued_to_another_client(client):
+    assert client.get("/tasks/stream", headers=auth_header("alice", azp="museek-frontend")).status_code == 401
+
+
+def test_admin_roles_from_elsewhere_do_not_grant_admin(client, factory):
+    run = factory.run("bob")
+    headers = auth_header(
+        "mallory",
+        realm_access={"roles": ["admin"]},
+        resource_access={"museek-frontend": {"roles": ["admin"]}},
+    )
+
+    assert client.get("/runs/", headers=headers).json() == []
+    assert client.delete(f"/runs/{run.id}", headers=headers).status_code == 404

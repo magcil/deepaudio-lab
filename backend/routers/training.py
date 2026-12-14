@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from auth.service import get_current_user, require_regular
+from auth.service import get_current_user
 from db.session import get_db
 from repositories import run_repository
 from schemas.train_params import TrainingOptionsResponse, TrainParams
@@ -20,7 +20,7 @@ router = APIRouter(prefix="/train", tags=["Training"])
 
 
 @router.post("/", status_code=status.HTTP_202_ACCEPTED)
-def train(params: TrainParams, db: Session = Depends(get_db), user: UserInfo = Depends(require_regular)):
+def train(params: TrainParams, db: Session = Depends(get_db), user: UserInfo = Depends(get_current_user)):
     """Start a training run asynchronously.
 
     Registers the run and its training parameters in the database, then

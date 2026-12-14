@@ -10,7 +10,7 @@ from conftest import TaskType, TrainingStatus, auth_header
 from services.task_events import publish_task_event
 from worker.app import celery_app
 
-ADMIN = ("regular", "admin")
+ADMIN = ("admin",)
 
 
 def set_state(task_id: str, state: str, meta=None) -> None:
@@ -18,7 +18,7 @@ def set_state(task_id: str, state: str, meta=None) -> None:
     celery_app.backend.store_result(task_id, meta, state)
 
 
-def list_tasks(client, user="alice", roles=("regular",)):
+def list_tasks(client, user="alice", roles=()):
     response = client.get("/tasks/", headers=auth_header(user, roles=roles))
     assert response.status_code == 200
     return response.json()
@@ -100,7 +100,7 @@ def parse_sse(body: str) -> list[tuple[str, str]]:
     return events
 
 
-def stream(client, user, roles=("regular",), expires_in=3, during=None):
+def stream(client, user, roles=(), expires_in=3, during=None):
     """Open the stream with a short-lived token; it ends with `reauth` when the token expires."""
     if during:
         threading.Thread(target=during, daemon=True).start()

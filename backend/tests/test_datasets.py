@@ -9,7 +9,7 @@ from models.dataset import Dataset, DatasetStatus
 
 # Admins can view splits of and delete any dataset (same as runs); confirming
 # or failing an upload is owner-only for everyone.
-ADMIN = ("regular", "admin")
+ADMIN = ("admin",)
 
 
 DEFAULT_FILES = [("gtzan/train/dog/a.wav", 200), ("gtzan/train/siren/b.wav", 300)]

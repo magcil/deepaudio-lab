@@ -151,6 +151,7 @@ services:
       # against the same URL. extra_hosts resolves it internally via the edge.
       KEYCLOAK_SERVER_URL: https://auth.${DOMAIN}
       KEYCLOAK_REALM: ${KEYCLOAK_REALM}
+      KEYCLOAK_CLIENT_ID: deepaudiolab   # same client as the frontend above
     extra_hosts:
       - "auth.${DOMAIN}:host-gateway"
     deploy:

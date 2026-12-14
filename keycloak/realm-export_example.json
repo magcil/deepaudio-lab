@@ -10,20 +10,15 @@
   "ssoSessionMaxLifespan": 36000,
   "ssoSessionIdleTimeout": 21600,
   "roles": {
-    "realm": [
-      {
-        "name": "regular",
-        "description": "Standard application user"
-      },
-      {
-        "name": "admin",
-        "description": "Application administrator"
-      }
-    ]
+    "client": {
+      "deepaudiolab": [
+        {
+          "name": "admin",
+          "description": "DeepAudio Lab administrator"
+        }
+      ]
+    }
   },
-  "defaultRoles": [
-    "regular"
-  ],
   "clients": [
     {
       "clientId": "deepaudiolab",

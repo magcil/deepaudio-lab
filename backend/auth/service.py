@@ -6,7 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClientError
 from sqlalchemy.orm import Session
 
-from auth.keycloak import jwks_client
+from auth.keycloak import jwks_client, settings
 from db.session import get_db
 from repositories import user_repository
 from schemas.user_info import UserInfo
@@ -19,19 +19,24 @@ def verify_token(token: str) -> UserInfo:
 
     Resolves the realm's RS256 signing key from the JWKS endpoint (by the token's
     `kid`) and validates the signature locally. Extracts standard OIDC claims
-    (`sub`, `preferred_username`, `email`, `given_name`, `family_name`) and realm
-    roles from the `realm_access` claim.
+    (`sub`, `preferred_username`, `email`, `given_name`, `family_name`) and this
+    application's client roles from the `resource_access` claim.
+
+    The realm may be shared with other applications, so the token must also have
+    been issued by our realm (`iss`) to our client (`azp`), and realm roles are
+    ignored: an `admin` of another application is not an admin here.
 
     Args:
         token (str): A raw JWT access token issued by Keycloak.
 
     Raises:
         HTTPException 401: If the token has expired.
-        HTTPException 401: If the token is invalid, cannot be decoded, or its
-            signing key cannot be resolved from the realm's JWKS.
+        HTTPException 401: If the token is invalid, cannot be decoded, was issued
+            by another realm or to another client, or its signing key cannot be
+            resolved from the realm's JWKS.
 
     Returns:
-        UserInfo: The authenticated user's identity and assigned realm roles.
+        UserInfo: The authenticated user's identity and assigned client roles.
     """
     try:
         signing_key = jwks_client.get_signing_key_from_jwt(token)
@@ -39,9 +44,14 @@ def verify_token(token: str) -> UserInfo:
             token,
             signing_key.key,
             algorithms=["RS256"],
+            issuer=settings.issuer,
+            # Keycloak doesn't put a public client in its own tokens' `aud`;
+            # `azp` (authorized party) names the client instead.
             options={"verify_aud": False},
         )
-        roles = claims.get("realm_access", {}).get("roles", [])
+        if claims.get("azp") != settings.keycloak_client_id:
+            raise jwt.InvalidTokenError("Token was not issued to this application")
+        roles = claims.get("resource_access", {}).get(settings.keycloak_client_id, {}).get("roles", [])
         return UserInfo(
             sub=claims["sub"],
             username=claims["preferred_username"],
@@ -80,7 +90,7 @@ def get_current_user(
         db (Session): SQLAlchemy database session.
 
     Returns:
-        UserInfo: The authenticated user's identity and realm roles.
+        UserInfo: The authenticated user's identity and client roles.
     """
     user = verify_token(credentials.credentials)
     user_repository.upsert(
@@ -125,22 +135,3 @@ def get_stream_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_s
     # Signature and expiry were just verified by verify_token; this only reads `exp`.
     exp = jwt.decode(credentials.credentials, options={"verify_signature": False}).get("exp")
     return StreamAuth(user=user, expires_at=float(exp) if exp is not None else None)
-
-
-def require_regular(user: UserInfo = Depends(get_current_user)) -> UserInfo:
-    """FastAPI dependency that restricts access to users with the `regular` realm role.
-
-    Args:
-        user (UserInfo): The authenticated user resolved by `get_current_user`.
-
-    Raises:
-        HTTPException 403: If the authenticated user does not have the `regular` role.
-
-    Returns:
-        UserInfo: The authenticated regular user.
-    """
-    if not user.is_regular:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Only regular users can perform this action"
-        ) from None
-    return user

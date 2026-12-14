@@ -224,7 +224,7 @@ KEYCLOAK_SERVER_URL=http://localhost:8080
 KEYCLOAK_REALM=deepaudiolab
 ```
 
-The backend only verifies JWTs against the realm's public JWKS, so it needs no Keycloak client id or secret, just the server URL and realm.
+The backend only verifies JWTs against the realm's public JWKS, so it needs no Keycloak secret. It accepts only tokens issued by this realm to the `deepaudiolab` client; set `KEYCLOAK_CLIENT_ID` if your client has another name, and `KEYCLOAK_ISSUER` (`<public Keycloak URL>/realms/<realm>`) if browsers reach Keycloak at a different URL than `KEYCLOAK_SERVER_URL`.
 
 The training limits, concurrency caps, heartbeat, and reaper settings all have sensible defaults (see [Background Services & Limits](#background-services--limits)), so you only need to add them to `backend/.env` if you want to override them.
 
@@ -522,31 +522,31 @@ No router talks directly to a repository, and no repository contains business lo
 
 ## Backend API
 
-All routes except the health check require a Bearer JWT issued by Keycloak, validated via RS256 signature. Long-running operations return `202 Accepted` with a `task_id` immediately, then run asynchronously.
+All routes except the health check require a Bearer JWT issued by Keycloak, validated via RS256 signature, issuer and client. **User** means any signed-in user; **Admin** is the `admin` role on the `deepaudiolab` Keycloak client (realm roles are ignored, since the realm may be shared with other applications). Long-running operations return `202 Accepted` with a `task_id` immediately, then run asynchronously.
 
 | Domain | Method | Path | Auth | Description |
 |---|---|---|---|---|
 | root | GET | `/` | None | Health check |
-| dataset | POST | `/datasets/presigned` | Regular | Validate the files (`.wav`, sizes), enforce and reserve quota, register dataset, return per-file presigned upload URLs bound to each file's size |
-| dataset | POST | `/datasets/{id}/confirm` | Regular | Mark dataset ready; size and file count are measured from storage |
-| dataset | PATCH | `/datasets/{id}/error` | Regular | Mark dataset as errored after a failed upload |
-| dataset | GET | `/datasets/` | Regular | List the authenticated user's datasets |
-| dataset | GET | `/datasets/{id}/splits` | Regular | List split sub-directories for a dataset |
-| dataset | DELETE | `/datasets/{id}` | Regular | Delete dataset record and all its S3 objects |
-| train | POST | `/train/` | Regular | Start async training; creates Run + ExperimentParams |
-| train | GET | `/train/options` | Regular | Available backbones, pooling strategies, device indices |
-| train | GET | `/train/progress/{task_id}` | Regular | Epoch, losses, progress %, elapsed time, ETA |
-| evaluate | GET | `/evaluate/options` | Regular | Available GPU/CPU device options |
-| evaluate | POST | `/evaluate/` | Regular | Start async evaluation on the test split |
-| evaluate | GET | `/evaluate/progress/{task_id}` | Regular | Evaluation progress and status |
-| runs | GET | `/runs/` | Regular, Admin | List runs (own for regular users; all for admins) |
-| runs | GET | `/runs/type/train` | Regular | List completed runs eligible for evaluation |
-| runs | GET | `/runs/{id}` | Regular, Admin | Get run detail: params, loss history, report |
-| runs | DELETE | `/runs/{id}` | Regular, Admin | Delete run record, checkpoint, and artifacts |
-| runs | POST | `/runs/{id}/deploy` | Regular | Trigger async deployment bundle creation |
-| runs | GET | `/runs/{id}/deploy/download` | Regular | Generate a fresh presigned bundle download URL |
-| tasks | GET | `/tasks/` | Regular | List active tasks + failures from the last 24 hours |
-| tasks | GET | `/tasks/stream` | Regular | Server-Sent Events: the same list, pushed on connect and whenever a task changes |
+| dataset | POST | `/datasets/presigned` | User | Validate the files (`.wav`, sizes), enforce and reserve quota, register dataset, return per-file presigned upload URLs bound to each file's size |
+| dataset | POST | `/datasets/{id}/confirm` | User | Mark dataset ready; size and file count are measured from storage |
+| dataset | PATCH | `/datasets/{id}/error` | User | Mark dataset as errored after a failed upload |
+| dataset | GET | `/datasets/` | User | List the authenticated user's datasets |
+| dataset | GET | `/datasets/{id}/splits` | User | List split sub-directories for a dataset |
+| dataset | DELETE | `/datasets/{id}` | User | Delete dataset record and all its S3 objects |
+| train | POST | `/train/` | User | Start async training; creates Run + ExperimentParams |
+| train | GET | `/train/options` | User | Available backbones, pooling strategies, device indices |
+| train | GET | `/train/progress/{task_id}` | User | Epoch, losses, progress %, elapsed time, ETA |
+| evaluate | GET | `/evaluate/options` | User | Available GPU/CPU device options |
+| evaluate | POST | `/evaluate/` | User | Start async evaluation on the test split |
+| evaluate | GET | `/evaluate/progress/{task_id}` | User | Evaluation progress and status |
+| runs | GET | `/runs/` | User, Admin | List runs (own for users; all for admins) |
+| runs | GET | `/runs/type/train` | User | List completed runs eligible for evaluation |
+| runs | GET | `/runs/{id}` | User, Admin | Get run detail: params, loss history, report |
+| runs | DELETE | `/runs/{id}` | User, Admin | Delete run record, checkpoint, and artifacts |
+| runs | POST | `/runs/{id}/deploy` | User | Trigger async deployment bundle creation |
+| runs | GET | `/runs/{id}/deploy/download` | User | Generate a fresh presigned bundle download URL |
+| tasks | GET | `/tasks/` | User | List active tasks + failures from the last 24 hours |
+| tasks | GET | `/tasks/stream` | User | Server-Sent Events: the same list, pushed on connect and whenever a task changes |
 
 ## Security
 

@@ -4,7 +4,7 @@ from conftest import EvaluationStatus, TrainingStatus, auth_header
 
 from models.run import Run
 
-ADMIN = ("regular", "admin")
+ADMIN = ("admin",)
 
 
 def test_users_only_list_their_own_runs(client, factory):

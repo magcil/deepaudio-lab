@@ -131,6 +131,15 @@ def test_segment_duration_is_optional(client, factory, db, segment_duration):
     assert db.query(Run).one().experiment_params.segment_duration is None  # full-length clips
 
 
+def test_any_signed_in_user_can_train_without_roles(client, factory, sent_tasks):
+    ds = factory.dataset("alice")
+
+    response = client.post("/train/", json=payload(ds.id), headers=auth_header("alice", resource_access={}))
+
+    assert response.status_code == 202
+    assert len(sent_tasks) == 1
+
+
 def test_cannot_train_on_another_users_dataset(client, factory, sent_tasks):
     ds = factory.dataset("bob")
 
@@ -141,7 +150,7 @@ def test_cannot_train_on_another_users_dataset(client, factory, sent_tasks):
 def test_admins_also_train_only_on_their_own_datasets(client, factory, sent_tasks):
     ds = factory.dataset("bob")
 
-    response = client.post("/train/", json=payload(ds.id), headers=auth_header("root", roles=("regular", "admin")))
+    response = client.post("/train/", json=payload(ds.id), headers=auth_header("root", roles=("admin",)))
 
     assert response.status_code == 404
     assert sent_tasks == []

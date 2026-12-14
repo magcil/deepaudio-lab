@@ -29,6 +29,8 @@ TEST_ENV = {
     "CELERY_BROKER_URL": os.getenv("TEST_REDIS_URL", "redis://localhost:6379/15"),
     "KEYCLOAK_SERVER_URL": "http://keycloak.test",
     "KEYCLOAK_REALM": "test",
+    "KEYCLOAK_CLIENT_ID": "deepaudiolab",
+    "KEYCLOAK_ISSUER": "http://public.keycloak.test/realms/test",
     "S3_API": "http://s3.test:8333",
     "S3_PUBLIC_URL": "http://s3.test:8333",
     "AWS_ACCESS_KEY_ID": "test",
@@ -118,19 +120,27 @@ auth.service.jwks_client = _StubJWKS()
 def make_token(
     sub: str,
     username: str | None = None,
-    roles: tuple[str, ...] = ("regular",),
+    roles: tuple[str, ...] = (),
     expires_in: float = 300,
     key=None,
+    **extra_claims,
 ) -> str:
-    """Create a signed access token like the ones Keycloak issues."""
+    """Create a signed access token like the ones Keycloak issues.
+
+    `roles` are client roles; `extra_claims` override or add top-level claims.
+    """
     now = int(time.time())
     claims = {
         "sub": sub,
         "preferred_username": username or sub,
         "email": f"{username or sub}@example.com",
-        "realm_access": {"roles": list(roles)},
+        "iss": TEST_ENV["KEYCLOAK_ISSUER"],
+        "azp": TEST_ENV["KEYCLOAK_CLIENT_ID"],
+        "realm_access": {"roles": ["offline_access"]},
+        "resource_access": {TEST_ENV["KEYCLOAK_CLIENT_ID"]: {"roles": list(roles)}},
         "iat": now,
         "exp": now + int(expires_in),
+        **extra_claims,
     }
     return jwt.encode(claims, key or _SIGNING_KEY, algorithm="RS256")
 
@@ -322,7 +332,7 @@ def factory(db):
     return Factory(db)
 
 
-def auth_header(sub: str, roles: tuple[str, ...] = ("regular",), **kwargs) -> dict[str, str]:
+def auth_header(sub: str, roles: tuple[str, ...] = (), **kwargs) -> dict[str, str]:
     return {"Authorization": f"Bearer {make_token(sub, roles=roles, **kwargs)}"}
 
 

@@ -101,6 +101,9 @@ services:
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:8333}
       SEAWEEDFS_FILER_URL: http://seaweedfs:8888
       KEYCLOAK_SERVER_URL: ${KEYCLOAK_SERVER_URL:-http://keycloak:8080}
+      # Tokens carry the URL the browser used to log in, not the internal one above.
+      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:-${VITE_KEYCLOAK_URL:-http://localhost:8080}/realms/${KEYCLOAK_REALM:-deepaudiolab}}
+      KEYCLOAK_CLIENT_ID: ${VITE_KEYCLOAK_CLIENT_ID:-deepaudiolab}
       CELERY_BROKER_URL: redis://redis:6379/0
 
   worker:

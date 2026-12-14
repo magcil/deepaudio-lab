@@ -2,7 +2,7 @@ from pydantic import BaseModel, computed_field
 
 
 class UserInfo(BaseModel):
-    """Pydantic model representing the authenticated user's identity and realm roles.
+    """Pydantic model representing the authenticated user's identity and client roles.
 
     Populated from Keycloak JWT claims after token verification.
 
@@ -12,9 +12,8 @@ class UserInfo(BaseModel):
         email (str | None): The user's email address.
         first_name (str | None): The user's first name.
         last_name (str | None): The user's last name.
-        roles (list[str]): Realm roles assigned to the user in Keycloak.
-        is_admin (bool): True if the user has the `admin` realm role.
-        is_regular (bool): True if the user has the `regular` realm role.
+        roles (list[str]): Roles assigned to the user on this application's Keycloak client.
+        is_admin (bool): True if the user has the `admin` client role.
     """
 
     sub: str
@@ -27,19 +26,9 @@ class UserInfo(BaseModel):
     @computed_field
     @property
     def is_admin(self) -> bool:
-        """Check whether the user holds the `admin` realm role.
+        """Check whether the user holds the `admin` client role.
 
         Returns:
             bool: True if `admin` is present in the user's roles.
         """
         return "admin" in self.roles
-
-    @computed_field
-    @property
-    def is_regular(self) -> bool:
-        """Check whether the user holds the `regular` realm role.
-
-        Returns:
-            bool: True if `regular` is present in the user's roles.
-        """
-        return "regular" in self.roles
