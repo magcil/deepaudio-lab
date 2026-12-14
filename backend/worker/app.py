@@ -39,6 +39,11 @@ celery_app.conf.update(
     task_track_started=True,
     worker_prefetch_multiplier=1,
     worker_max_tasks_per_child=1,
+    # If Redis restarts, exit and let the container restart us. Celery's own
+    # reconnect leaves the worker looking healthy but no longer taking jobs. A
+    # solo worker only notices between jobs, so a running training isn't cut off.
+    broker_connection_retry=False,
+    broker_connection_retry_on_startup=True,
     broker_transport_options={"visibility_timeout": 86400},  # 24 hours window for assuming the worker died by redis
     # Maintenance tasks run on their own queue so they never wait behind a
     # long-running training job on the solo GPU worker.
